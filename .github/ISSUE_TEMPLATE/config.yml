@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: CurseForge Comments
+    url: https://www.curseforge.com/wow/addons/dealr
+    about: Ask questions or provide feedback on CurseForge
+  - name: GitHub Discussions
+    url: https://github.com/YOUR_USERNAME/Dealr/discussions
+    about: Ask questions and discuss with the community

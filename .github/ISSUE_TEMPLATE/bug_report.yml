@@ -1,0 +1,111 @@
+name: Bug Report
+description: Report a bug or issue with Dealr
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please fill out the information below to help us investigate.
+
+  - type: input
+    id: addon-version
+    attributes:
+      label: Dealr Version
+      description: What version of Dealr are you using?
+      placeholder: "e.g., 1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: wow-version
+    attributes:
+      label: World of Warcraft Version
+      description: Which version of WoW are you playing?
+      options:
+        - Retail (The War Within)
+        - Cataclysm Classic
+        - Classic Era
+        - Other (please specify in description)
+    validations:
+      required: true
+
+  - type: input
+    id: game-version
+    attributes:
+      label: Game Version Number
+      description: What is your exact game version? (visible on character select screen)
+      placeholder: "e.g., 11.2.0.57212"
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the Bug
+      description: A clear and concise description of what the bug is.
+      placeholder: Tell us what happened and what you expected to happen
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Steps to reproduce the behavior
+      placeholder: |
+        1. Open Dealr settings
+        2. Click on '...'
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+      placeholder: Describe what should have happened
+    validations:
+      required: true
+
+  - type: textarea
+    id: error-message
+    attributes:
+      label: Error Message
+      description: If you received an in-game error message, paste it here
+      placeholder: |
+        Paste any Lua errors from BugSack, BugGrabber, or the default error frame
+      render: lua
+
+  - type: textarea
+    id: other-addons
+    attributes:
+      label: Other Addons Installed
+      description: List other addons you have installed (especially ones that interact with vendors or bags)
+      placeholder: |
+        - Addon1
+        - Addon2
+        - TradeSkillMaster
+        - etc.
+
+  - type: checkboxes
+    id: testing
+    attributes:
+      label: Testing Checklist
+      description: Please confirm you've tried these steps
+      options:
+        - label: I have tried disabling other addons to see if the issue persists
+        - label: I have tried reloading the UI (`/reload`)
+        - label: I have checked that my Dealr version is up to date
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: If applicable, add screenshots to help explain your problem
+      placeholder: Drag and drop images here
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional Context
+      description: Add any other context about the problem here

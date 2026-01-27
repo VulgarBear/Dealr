@@ -1,0 +1,97 @@
+name: Feature Request
+description: Suggest a new feature or enhancement for Dealr
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting a feature! Please fill out the information below to help us understand your request.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: Is your feature request related to a problem? Please describe.
+      placeholder: "I'm always frustrated when..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the solution you'd like
+      placeholder: Describe how you'd like the feature to work
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Describe any alternative solutions or features you've considered
+      placeholder: Have you tried any workarounds? Are there similar features in other addons?
+
+  - type: dropdown
+    id: feature-type
+    attributes:
+      label: Feature Type
+      description: What type of feature is this?
+      options:
+        - UI/Interface Enhancement
+        - New Functionality
+        - Vendor/Selling Feature
+        - Whitelist Management
+        - TSM Integration
+        - Configuration/Settings
+        - Performance Improvement
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority/Impact
+      description: How important is this feature to your addon usage?
+      options:
+        - Critical - I can't use the addon without this
+        - High - Would significantly improve my experience
+        - Medium - Nice to have
+        - Low - Just an idea
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: compatibility
+    attributes:
+      label: Compatibility Considerations
+      options:
+        - label: This feature should work with TradeSkillMaster (TSM)
+        - label: This feature should work in combat
+        - label: This feature needs to persist between sessions
+        - label: This feature requires additional libraries or dependencies
+
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples or Mock-ups
+      description: If applicable, provide examples, screenshots, or mock-ups of how the feature might look or work
+      placeholder: Drag and drop images here, or describe examples from other addons
+
+  - type: textarea
+    id: technical
+    attributes:
+      label: Technical Details (Optional)
+      description: If you have any technical insights or API suggestions, share them here
+      placeholder: |
+        - Relevant WoW API functions
+        - Implementation ideas
+        - Potential challenges
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional Context
+      description: Add any other context, screenshots, or information about the feature request here
