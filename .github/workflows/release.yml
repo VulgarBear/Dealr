@@ -41,18 +41,15 @@ jobs:
           echo "Analyzing commits:"
           echo "$COMMITS"
 
-          # Check for breaking changes (major version bump)
+          # Treat only functional changes as bumps. Ignore purely docs/style/ci/chore/test.
           if echo "$COMMITS" | grep -qiE "^(.*!)|(BREAKING CHANGE:)"; then
             BUMP="major"
-          # Check for features (minor version bump)
           elif echo "$COMMITS" | grep -qiE "^feat(\(.*\))?:"; then
             BUMP="minor"
-          # Check for fixes or other changes (patch version bump)
-          elif echo "$COMMITS" | grep -qiE "^(fix|perf|refactor|docs|style|test|chore)(\(.*\))?:"; then
+          elif echo "$COMMITS" | grep -qiE "^(fix|perf|refactor)(\(.*\))?:"; then
             BUMP="patch"
           else
-            # No conventional commits found, default to patch
-            BUMP="patch"
+            BUMP="none"
           fi
 
           echo "Version bump type: $BUMP"
@@ -63,6 +60,12 @@ jobs:
         run: |
           CURRENT="${{ steps.current_version.outputs.CURRENT_VERSION }}"
           BUMP="${{ steps.semver.outputs.BUMP }}"
+
+          if [ "$BUMP" = "none" ]; then
+            echo "NEW_VERSION=$CURRENT" >> $GITHUB_OUTPUT
+            echo "No relevant commits; skipping bump"
+            exit 0
+          fi
 
           # Split version into major.minor.patch
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
@@ -86,7 +89,10 @@ jobs:
       - name: Check if version bump is needed
         id: check_bump
         run: |
-          if [ "${{ steps.current_version.outputs.CURRENT_VERSION }}" = "${{ steps.new_version.outputs.NEW_VERSION }}" ]; then
+          if [ "${{ steps.semver.outputs.BUMP }}" = "none" ]; then
+            echo "SKIP=true" >> $GITHUB_OUTPUT
+            echo "Skipping release: only docs/style/ci/chore/test changes detected"
+          elif [ "${{ steps.current_version.outputs.CURRENT_VERSION }}" = "${{ steps.new_version.outputs.NEW_VERSION }}" ]; then
             echo "SKIP=true" >> $GITHUB_OUTPUT
             echo "No version bump needed"
           else
