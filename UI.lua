@@ -537,7 +537,7 @@ local function CreateSettingsWindow()
             enableCheck:SetChecked(DealrDB.enabled)
             enableCheck:SetScript("OnClick", function(self)
                 DealrDB.enabled = self:GetChecked()
-                Dealr:Print(DealrDB.enabled and "Enabled" or "Disabled")
+                Dealr:PrintSetting(DealrDB.enabled and "Enabled" or "Disabled")
             end)
             StyleCheckButton(enableCheck)
             window.enableCheckbox = enableCheck  -- Store reference for updates
@@ -583,7 +583,7 @@ local function CreateSettingsWindow()
             quietCheck:SetScript("OnClick", function(self)
                 DealrDB.quietMode = self:GetChecked()
                 if not DealrDB.quietMode then
-                    Dealr:Print("Chat messages enabled")
+                    Dealr:PrintSetting("Chat messages enabled")
                 end
             end)
             StyleCheckButton(quietCheck)

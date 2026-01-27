@@ -44,6 +44,21 @@ function Dealr:Print(msg)
     end
 end
 
+-- Function to print warnings (always shown, even in quiet mode)
+function Dealr:PrintWarning(msg)
+    print("|cFF7C4DFF[Dealr]|r |cFFFFAA00Warning:|r " .. msg)
+end
+
+-- Function to print errors (always shown, even in quiet mode)
+function Dealr:PrintError(msg)
+    print("|cFF7C4DFF[Dealr]|r |cFFFF0000Error:|r " .. msg)
+end
+
+-- Function to print setting changes (always shown, even in quiet mode)
+function Dealr:PrintSetting(msg)
+    print("|cFF7C4DFF[Dealr]|r " .. msg)
+end
+
 -- Get session total gold earned
 function Dealr:GetSessionTotal()
     return DealrDB.sessionTotalGold or 0
@@ -106,7 +121,7 @@ function Dealr:ToggleItemAutoSell(itemID, bagID, slotID)
         local ok, reason = Dealr:IsVendorSellable(itemID, bagID, slotID)
         if not ok then
             local name = C_Item.GetItemNameByID(itemID) or ("Item " .. tostring(itemID))
-            Dealr:Print("Cannot add to whitelist: " .. name .. " (" .. tostring(reason) .. ")")
+            Dealr:PrintWarning("Cannot add to whitelist: " .. name .. " (" .. tostring(reason) .. ")")
             return
         end
         DealrDB.autoSellItems[itemID] = true
@@ -161,12 +176,12 @@ end
 -- Function to scan all bags and sell marked items
 local function SellMarkedItems()
     if not DealrDB.enabled then
-        Dealr:Print("Addon is disabled")
+        Dealr:PrintError("Addon is disabled")
         return
     end
 
     if not DealrDB.sellGray and not next(DealrDB.autoSellItems) then
-        Dealr:Print("No items configured for auto-sell")
+        Dealr:PrintWarning("No items configured for auto-sell")
         return
     end
 
@@ -621,14 +636,14 @@ local function SlashHandler(msg)
         end
     elseif msg == "on" or msg == "enable" then
         DealrDB.enabled = true
-        Dealr:Print("Enabled")
+        Dealr:PrintSetting("Enabled")
         -- Refresh settings UI if open
         if Dealr.SettingsWindow and Dealr.SettingsWindow.RefreshCurrentCategory then
             Dealr.SettingsWindow:RefreshCurrentCategory()
         end
     elseif msg == "off" or msg == "disable" then
         DealrDB.enabled = false
-        Dealr:Print("Disabled")
+        Dealr:PrintSetting("Disabled")
         -- Refresh settings UI if open
         if Dealr.SettingsWindow and Dealr.SettingsWindow.RefreshCurrentCategory then
             Dealr.SettingsWindow:RefreshCurrentCategory()
