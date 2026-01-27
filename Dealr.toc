@@ -1,0 +1,11 @@
+## Interface: 120000
+## Title: Dealr
+## Notes: Select and auto sell selected items and junk.
+## Author: VulgarBear @ Shiverhoof-Dalaran
+## Version: 1.0.0
+## IconTexture: Interface\AddOns\Dealr\logo.tga
+## Category: Vendoring
+## SavedVariables: DealrDB
+Core.lua
+UI.lua
+FloatingWhitelist.lua
