@@ -3,13 +3,6 @@
 ## Notes: Select and auto sell selected items and junk.
 ## Author: VulgarBear @ Shiverhoof-Dalaran
 ## Version: 1.1.3
-## X-Curse-Project-ID: 1446014
-## X-Wago-ID: QNlz4OKe
-## Category: Bags & Inventory
-## X-License: All Rights Reserved
-## X-Website: https://www.curseforge.com/wow/addons/dealr
-## X-Donate: YOUR_DONATION_LINK_HERE
-## X-Feedback: https://github.com/VulgarBear/Dealr/issues?q=sort%3Aupdated-desc+is%3Aissue+is%3Aopen
 ## IconTexture: Interface\AddOns\Dealr\logo.tga
 ## SavedVariables: DealrDB
 
