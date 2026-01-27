@@ -745,9 +745,61 @@ local function CreateSettingsWindow()
             leftColumn:SetSize(310, 450)
             table.insert(frames, leftColumn)
 
-            local rightColumn = CreateFrame("Frame", nil, content)
-            rightColumn:SetPoint("TOPLEFT", leftColumn, "TOPRIGHT", 20, 0)
-            rightColumn:SetSize(370, 450)
+            local rightColumnScroll = CreateFrame("ScrollFrame", nil, content, "UIPanelScrollFrameTemplate")
+            rightColumnScroll:SetPoint("TOPLEFT", leftColumn, "TOPRIGHT", 20, 0)
+            rightColumnScroll:SetSize(370, 450)
+            rightColumnScroll:EnableMouseWheel(true)
+            rightColumnScroll:SetScript("OnMouseWheel", function(self, delta)
+                local scrollBar = self.ScrollBar
+                if not scrollBar then return end
+                local current = scrollBar:GetValue()
+                local minVal, maxVal = scrollBar:GetMinMaxValues()
+                local step = 20
+                local newValue = current - (delta * step)
+                if newValue < minVal then
+                    newValue = minVal
+                elseif newValue > maxVal then
+                    newValue = maxVal
+                end
+                scrollBar:SetValue(newValue)
+            end)
+
+            -- Style the scrollbar with TSM theme
+            local rightScrollBar = rightColumnScroll.ScrollBar
+            if rightScrollBar then
+                -- Hide default textures
+                if rightScrollBar.ScrollUpButton then
+                    rightScrollBar.ScrollUpButton:SetAlpha(0)
+                end
+                if rightScrollBar.ScrollDownButton then
+                    rightScrollBar.ScrollDownButton:SetAlpha(0)
+                end
+
+                -- Style track
+                local track = rightScrollBar:CreateTexture(nil, "BACKGROUND")
+                track:SetPoint("TOPLEFT", rightScrollBar, "TOPLEFT", 4, -16)
+                track:SetPoint("BOTTOMRIGHT", rightScrollBar, "BOTTOMRIGHT", -4, 16)
+                track:SetColorTexture(0.12, 0.12, 0.15, 1)
+
+                -- Style thumb
+                local thumb = rightScrollBar.ThumbTexture
+                if thumb then
+                    thumb:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+
+                    rightScrollBar:HookScript("OnEnter", function()
+                        thumb:SetColorTexture(1, 1, 1, 1)
+                    end)
+                    rightScrollBar:HookScript("OnLeave", function()
+                        thumb:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+                    end)
+                end
+            end
+            table.insert(frames, rightColumnScroll)
+
+            local rightColumn = CreateFrame("Frame", nil, rightColumnScroll)
+            rightColumn:SetWidth(350)
+            rightColumn:SetHeight(1)
+            rightColumnScroll:SetScrollChild(rightColumn)
             table.insert(frames, rightColumn)
 
             -- LEFT COLUMN: Marked Items List
@@ -970,7 +1022,37 @@ local function CreateSettingsWindow()
             end)
             StyleCheckButton(combatCheck)
             table.insert(frames, combatCheck)
-            rightYOffset = rightYOffset - 50
+            rightYOffset = rightYOffset - 30
+
+            -- Show Value checkbox
+            local showValueCheck = CreateFrame("CheckButton", nil, rightColumn, "InterfaceOptionsCheckButtonTemplate")
+            showValueCheck:SetPoint("TOPLEFT", rightColumn, "TOPLEFT", 0, rightYOffset)
+            showValueCheck.Text:SetText("Show Value")
+            showValueCheck:SetChecked(DealrDB.floatingWhitelist.showValue ~= false)
+            showValueCheck:SetScript("OnClick", function(self)
+                DealrDB.floatingWhitelist.showValue = self:GetChecked()
+                if Dealr.floatingWhitelistFrame then
+                    Dealr.floatingWhitelistFrame:UpdateIconGrid()
+                end
+            end)
+            StyleCheckButton(showValueCheck)
+            table.insert(frames, showValueCheck)
+            rightYOffset = rightYOffset - 24
+
+            -- Show Session checkbox
+            local showSessionCheck = CreateFrame("CheckButton", nil, rightColumn, "InterfaceOptionsCheckButtonTemplate")
+            showSessionCheck:SetPoint("TOPLEFT", rightColumn, "TOPLEFT", 0, rightYOffset)
+            showSessionCheck.Text:SetText("Show Session")
+            showSessionCheck:SetChecked(DealrDB.floatingWhitelist.showSession ~= false)
+            showSessionCheck:SetScript("OnClick", function(self)
+                DealrDB.floatingWhitelist.showSession = self:GetChecked()
+                if Dealr.floatingWhitelistFrame then
+                    Dealr.floatingWhitelistFrame:UpdateIconGrid()
+                end
+            end)
+            StyleCheckButton(showSessionCheck)
+            table.insert(frames, showSessionCheck)
+            rightYOffset = rightYOffset - 34
 
             -- Icon size slider
             local iconSizeLabel = rightColumn:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -978,7 +1060,7 @@ local function CreateSettingsWindow()
             iconSizeLabel:SetText("Icon Size: " .. DealrDB.floatingWhitelist.iconSize .. "px")
             iconSizeLabel:SetTextColor(ACCENT_R, ACCENT_G, ACCENT_B, 1)
             table.insert(frames, iconSizeLabel)
-            rightYOffset = rightYOffset - 25
+            rightYOffset = rightYOffset - 20
 
             local iconSizeSlider = CreateFrame("Slider", nil, rightColumn)
             iconSizeSlider:SetPoint("TOPLEFT", rightColumn, "TOPLEFT", 0, rightYOffset)
@@ -1028,7 +1110,7 @@ local function CreateSettingsWindow()
             table.insert(frames, iconSizeSlider)
             window.iconSizeSlider = iconSizeSlider
             window.iconSizeLabel = iconSizeLabel
-            rightYOffset = rightYOffset - 40
+            rightYOffset = rightYOffset - 32
 
             -- Columns slider
             local colsLabel = rightColumn:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -1036,13 +1118,13 @@ local function CreateSettingsWindow()
             colsLabel:SetText("Columns: " .. DealrDB.floatingWhitelist.columns)
             colsLabel:SetTextColor(ACCENT_R, ACCENT_G, ACCENT_B, 1)
             table.insert(frames, colsLabel)
-            rightYOffset = rightYOffset - 25
+            rightYOffset = rightYOffset - 20
 
             local colsSlider = CreateFrame("Slider", nil, rightColumn)
             colsSlider:SetPoint("TOPLEFT", rightColumn, "TOPLEFT", 0, rightYOffset)
             colsSlider:SetSize(240, 18)
             colsSlider:SetOrientation("HORIZONTAL")
-            colsSlider:SetMinMaxValues(1, 8)
+            colsSlider:SetMinMaxValues(6, 12)
             colsSlider:SetValue(DealrDB.floatingWhitelist.columns)
             colsSlider:SetValueStep(1)
             colsSlider:SetObeyStepOnDrag(true)
@@ -1059,7 +1141,7 @@ local function CreateSettingsWindow()
             colsSlider:SetThumbTexture(colsThumb)
 
             -- EditBox for manual input
-            local colsEditBox = CreateSliderEditBox(rightColumn, colsSlider, 1, 8, 1)
+            local colsEditBox = CreateSliderEditBox(rightColumn, colsSlider, 6, 12, 1)
             colsEditBox:SetPoint("LEFT", colsSlider, "RIGHT", 10, 0)
             colsEditBox:SetText(tostring(DealrDB.floatingWhitelist.columns))
             table.insert(frames, colsEditBox)
@@ -1084,14 +1166,14 @@ local function CreateSettingsWindow()
             colsSlider:SetScript("OnMouseWheel", function(self, delta)
                 local value = self:GetValue()
                 if delta > 0 then
-                    self:SetValue(math.min(8, value + 1))
+                    self:SetValue(math.min(12, value + 1))
                 else
-                    self:SetValue(math.max(1, value - 1))
+                    self:SetValue(math.max(6, value - 1))
                 end
             end)
 
             table.insert(frames, colsSlider)
-            rightYOffset = rightYOffset - 40
+            rightYOffset = rightYOffset - 32
 
             -- Rows slider
             local rowsLabel = rightColumn:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -1099,7 +1181,7 @@ local function CreateSettingsWindow()
             rowsLabel:SetText("Rows: " .. DealrDB.floatingWhitelist.rows)
             rowsLabel:SetTextColor(ACCENT_R, ACCENT_G, ACCENT_B, 1)
             table.insert(frames, rowsLabel)
-            rightYOffset = rightYOffset - 25
+            rightYOffset = rightYOffset - 20
 
             local rowsSlider = CreateFrame("Slider", nil, rightColumn)
             rowsSlider:SetPoint("TOPLEFT", rightColumn, "TOPLEFT", 0, rightYOffset)
@@ -1154,9 +1236,10 @@ local function CreateSettingsWindow()
             end)
 
             table.insert(frames, rowsSlider)
-            rightYOffset = rightYOffset - 40
+            rightYOffset = rightYOffset - 32
 
-            content:SetHeight(500)
+            rightColumn:SetHeight(math.abs(rightYOffset) + 20)
+            content:SetHeight(460)
 
         elseif category == "about" then
             -- About Header

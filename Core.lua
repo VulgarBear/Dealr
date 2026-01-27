@@ -23,8 +23,10 @@ DealrDB = DealrDB or {
         locked = false,
         hideInCombat = true,
         iconSize = 32,
-        columns = 4,
+        columns = 6,
         rows = 4,
+        showValue = true,
+        showSession = true,
         x = 100,
         y = 100
     }
@@ -533,8 +535,10 @@ local function OnEvent(self, event, ...)
                     locked = false,
                     hideInCombat = true,
                     iconSize = 32,
-                    columns = 4,
+                    columns = 6,
                     rows = 4,
+                    showValue = true,
+                    showSession = true,
                     x = 100,
                     y = 100
                 }
@@ -553,10 +557,22 @@ local function OnEvent(self, event, ...)
                     DealrDB.floatingWhitelist.iconSize = 32
                 end
                 if not DealrDB.floatingWhitelist.columns then
-                    DealrDB.floatingWhitelist.columns = 4
+                    DealrDB.floatingWhitelist.columns = 6
+                end
+                -- Clamp columns to allowed range
+                if DealrDB.floatingWhitelist.columns < 6 then
+                    DealrDB.floatingWhitelist.columns = 6
+                elseif DealrDB.floatingWhitelist.columns > 12 then
+                    DealrDB.floatingWhitelist.columns = 12
                 end
                 if not DealrDB.floatingWhitelist.rows then
                     DealrDB.floatingWhitelist.rows = 4
+                end
+                if DealrDB.floatingWhitelist.showValue == nil then
+                    DealrDB.floatingWhitelist.showValue = true
+                end
+                if DealrDB.floatingWhitelist.showSession == nil then
+                    DealrDB.floatingWhitelist.showSession = true
                 end
                 if not DealrDB.floatingWhitelist.x then
                     DealrDB.floatingWhitelist.x = 100

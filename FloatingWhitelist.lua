@@ -2,6 +2,9 @@
 local addonName = "Dealr"
 local Dealr = Dealr or {}
 
+-- Theme accent (match UI)
+local ACCENT_R, ACCENT_G, ACCENT_B = 0.486, 0.302, 1.0
+
 local MAX_EQUIPPED_BAGS = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5
 
 local function FormatCoins(copper)
@@ -76,12 +79,74 @@ local function CreateFloatingWhitelistFrame()
     frame.header:SetBackdropBorderColor(0, 0, 0, 1)
 
     frame.valueText = frame.header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.valueText:SetPoint("LEFT", frame.header, "LEFT", 6, 0)
     frame.valueText:SetText("Value: --")
 
     frame.sessionText = frame.header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.sessionText:SetPoint("RIGHT", frame.header, "RIGHT", -6, 0)
     frame.sessionText:SetText("Session: --")
+
+    -- Function to reposition header text based on available width
+    function frame:UpdateHeaderLayout()
+        local headerWidth = self.header:GetWidth()
+        local showValue = DealrDB.floatingWhitelist.showValue ~= false
+        local showSession = DealrDB.floatingWhitelist.showSession ~= false
+
+        self.valueText:SetShown(showValue)
+        self.sessionText:SetShown(showSession)
+
+        if not showValue and not showSession then
+            self.header:SetAlpha(0)
+            self.header:SetHeight(0)
+            self.scrollFrame:ClearAllPoints()
+            self.scrollFrame:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 0, -2)
+            self.scrollFrame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, 0)
+            return
+        end
+
+        self.header:SetAlpha(1)
+
+        -- Estimate text widths for positioning
+        local valueEstimate = 100  -- Approximate width of "Value: xxxg..."
+        local sessionEstimate = 120 -- Approximate width of "Session: xxxg..."
+        local minSpacing = 10      -- Minimum space between texts
+
+        if showValue and showSession then
+            -- Check if texts will fit side-by-side
+            if headerWidth > (valueEstimate + sessionEstimate + minSpacing) then
+                -- Side-by-side layout
+                self.header:SetHeight(20)
+                self.valueText:ClearAllPoints()
+                self.valueText:SetPoint("LEFT", self.header, "LEFT", 6, 0)
+                self.sessionText:ClearAllPoints()
+                self.sessionText:SetPoint("RIGHT", self.header, "RIGHT", -6, 0)
+
+                self.scrollFrame:ClearAllPoints()
+                self.scrollFrame:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 0, -2)
+                self.scrollFrame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, 0)
+            else
+                -- Stack vertically when space is tight
+                self.header:SetHeight(32)
+                self.valueText:ClearAllPoints()
+                self.valueText:SetPoint("TOPLEFT", self.header, "TOPLEFT", 6, -2)
+                self.sessionText:ClearAllPoints()
+                self.sessionText:SetPoint("TOPLEFT", self.header, "TOPLEFT", 6, -16)
+
+                -- Adjust scroll frame position for taller header
+                self.scrollFrame:ClearAllPoints()
+                self.scrollFrame:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 0, -2)
+                self.scrollFrame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, 0)
+            end
+        else
+            -- Only one stat is visible; align it to the left
+            self.header:SetHeight(20)
+            local visibleText = showValue and self.valueText or self.sessionText
+            visibleText:ClearAllPoints()
+            visibleText:SetPoint("LEFT", self.header, "LEFT", 6, 0)
+
+            self.scrollFrame:ClearAllPoints()
+            self.scrollFrame:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 0, -2)
+            self.scrollFrame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, 0)
+        end
+    end
 
     -- Scroll frame for icons
     frame.scrollFrame = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
@@ -123,22 +188,35 @@ local function CreateFloatingWhitelistFrame()
 
     -- Create highlight border
     frame.highlightBorder = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    frame.highlightBorder:SetPoint("TOPLEFT", frame, "TOPLEFT", -3, 3)
-    frame.highlightBorder:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 3, -3)
     frame.highlightBorder:SetBackdrop({
         bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16,
-        edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 }
+        edgeFile = "Interface\\ChatFrame\\ChatFrameBackground",
+        edgeSize = 1,
+        insets = { left = 0, right = 0, top = 0, bottom = 0 }
     })
-    frame.highlightBorder:SetBackdropColor(0, 0.7, 1, 0.1)
-    frame.highlightBorder:SetBackdropBorderColor(0, 0.7, 1, 0.8)
+    frame.highlightBorder:SetBackdropColor(0.08, 0.08, 0.10, 0.25)
+    frame.highlightBorder:SetBackdropBorderColor(ACCENT_R, ACCENT_G, ACCENT_B, 1.0)
     frame.highlightBorder:Hide()
+
+    -- Function to size the highlight border to configured display size
+    function frame:UpdateHighlightBorder()
+        if not self.highlightBorder then return end
+        local iconSize = DealrDB.floatingWhitelist.iconSize or 32
+        local columns = DealrDB.floatingWhitelist.columns or 6
+        local rows = DealrDB.floatingWhitelist.rows or 4
+        local headerHeight = self.header and self.header:GetHeight() or 0
+        local width = columns * iconSize
+        local height = rows * iconSize + headerHeight + 2
+
+        self.highlightBorder:ClearAllPoints()
+        self.highlightBorder:SetPoint("TOPLEFT", self, "TOPLEFT", 0, 0)
+        self.highlightBorder:SetSize(width, height)
+    end
 
     -- Function to show highlight
     function frame:ShowHighlight()
         if self.highlightBorder then
+            self:UpdateHighlightBorder()
             self.highlightBorder:Show()
         end
     end
@@ -221,6 +299,8 @@ local function CreateFloatingWhitelistFrame()
             local headerHeight = self.header and self.header:GetHeight() or 0
             self:SetSize(150, headerHeight + 2)
             self:UpdateValue()
+            self:UpdateHeaderLayout()
+            self:UpdateHighlightBorder()
             return
         end
 
@@ -351,16 +431,21 @@ local function CreateFloatingWhitelistFrame()
         self:SetSize(frameWidth, frameHeight)
 
         self:UpdateValue()
+        self:UpdateHeaderLayout()
+        self:UpdateHighlightBorder()
     end
 
     -- Function to apply settings
     function frame:ApplySettings()
         UpdateDrag()
         self:UpdateIconGrid()
+        self:UpdateHighlightBorder()
     end
 
     frame.icons = {}
     UpdateDrag()
+    frame:UpdateHeaderLayout()
+    frame:UpdateHighlightBorder()
 
     return frame
 end
