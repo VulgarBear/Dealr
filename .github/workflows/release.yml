@@ -1,0 +1,172 @@
+name: Create Release
+
+on:
+  push:
+    branches:
+      - main  # Triggers on push to main branch
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # Allows pushing commits, tags, and creating releases
+      pull-requests: write  # Optional: if you want to create PRs
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Fetch all history for conventional commits analysis
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get current version from TOC
+        id: current_version
+        run: |
+          CURRENT_VERSION=$(grep "## Version:" Dealr.toc | sed 's/## Version: //' | tr -d ' ')
+          echo "CURRENT_VERSION=$CURRENT_VERSION" >> $GITHUB_OUTPUT
+          echo "Current version: $CURRENT_VERSION"
+
+      - name: Determine version bump using Conventional Commits
+        id: semver
+        run: |
+          # Get commits since last tag (or all commits if no tags exist)
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+
+          if [ -z "$LAST_TAG" ]; then
+            COMMITS=$(git log --pretty=format:"%s")
+          else
+            COMMITS=$(git log $LAST_TAG..HEAD --pretty=format:"%s")
+          fi
+
+          echo "Analyzing commits:"
+          echo "$COMMITS"
+
+          # Check for breaking changes (major version bump)
+          if echo "$COMMITS" | grep -qiE "^(.*!)|(BREAKING CHANGE:)"; then
+            BUMP="major"
+          # Check for features (minor version bump)
+          elif echo "$COMMITS" | grep -qiE "^feat(\(.*\))?:"; then
+            BUMP="minor"
+          # Check for fixes or other changes (patch version bump)
+          elif echo "$COMMITS" | grep -qiE "^(fix|perf|refactor|docs|style|test|chore)(\(.*\))?:"; then
+            BUMP="patch"
+          else
+            # No conventional commits found, default to patch
+            BUMP="patch"
+          fi
+
+          echo "Version bump type: $BUMP"
+          echo "BUMP=$BUMP" >> $GITHUB_OUTPUT
+
+      - name: Calculate new version
+        id: new_version
+        run: |
+          CURRENT="${{ steps.current_version.outputs.CURRENT_VERSION }}"
+          BUMP="${{ steps.semver.outputs.BUMP }}"
+
+          # Split version into major.minor.patch
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+
+          # Bump the appropriate version component
+          if [ "$BUMP" = "major" ]; then
+            MAJOR=$((MAJOR + 1))
+            MINOR=0
+            PATCH=0
+          elif [ "$BUMP" = "minor" ]; then
+            MINOR=$((MINOR + 1))
+            PATCH=0
+          else
+            PATCH=$((PATCH + 1))
+          fi
+
+          NEW_VERSION="$MAJOR.$MINOR.$PATCH"
+          echo "NEW_VERSION=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "New version: $NEW_VERSION"
+
+      - name: Check if version bump is needed
+        id: check_bump
+        run: |
+          if [ "${{ steps.current_version.outputs.CURRENT_VERSION }}" = "${{ steps.new_version.outputs.NEW_VERSION }}" ]; then
+            echo "SKIP=true" >> $GITHUB_OUTPUT
+            echo "No version bump needed"
+          else
+            echo "SKIP=false" >> $GITHUB_OUTPUT
+            echo "Version will be bumped from ${{ steps.current_version.outputs.CURRENT_VERSION }} to ${{ steps.new_version.outputs.NEW_VERSION }}"
+          fi
+
+      - name: Update TOC file version
+        if: steps.check_bump.outputs.SKIP == 'false'
+        run: |
+          sed -i "s/## Version: .*/## Version: ${{ steps.new_version.outputs.NEW_VERSION }}/" Dealr.toc
+          echo "Updated Dealr.toc with version ${{ steps.new_version.outputs.NEW_VERSION }}"
+
+      - name: Commit version bump
+        if: steps.check_bump.outputs.SKIP == 'false'
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add Dealr.toc
+          git commit -m "chore: bump version to ${{ steps.new_version.outputs.NEW_VERSION }}"
+          git push
+
+      - name: Create and push tag
+        if: steps.check_bump.outputs.SKIP == 'false'
+        run: |
+          git tag v${{ steps.new_version.outputs.NEW_VERSION }}
+          git push origin v${{ steps.new_version.outputs.NEW_VERSION }}
+
+      - name: Create package directory structure
+        if: steps.check_bump.outputs.SKIP == 'false'
+        run: |
+          mkdir -p package/Dealr
+
+      - name: Copy addon files to package
+        if: steps.check_bump.outputs.SKIP == 'false'
+        run: |
+          cp Dealr.toc package/Dealr/
+          cp Core.lua package/Dealr/
+          cp UI.lua package/Dealr/
+          cp FloatingWhitelist.lua package/Dealr/
+          cp logo.tga package/Dealr/
+          cp README.md package/Dealr/
+          cp CHANGELOG.md package/Dealr/
+
+      - name: Create ZIP archive
+        if: steps.check_bump.outputs.SKIP == 'false'
+        run: |
+          cd package
+          zip -r ../Dealr-${{ steps.new_version.outputs.NEW_VERSION }}.zip Dealr/
+          cd ..
+
+      - name: Generate release notes from commits
+        if: steps.check_bump.outputs.SKIP == 'false'
+        id: release_notes
+        run: |
+          LAST_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
+          if [ -z "$LAST_TAG" ]; then
+            COMMITS=$(git log --pretty=format:"- %s (%h)" --reverse)
+          else
+            COMMITS=$(git log $LAST_TAG..HEAD^ --pretty=format:"- %s (%h)" --reverse)
+          fi
+
+          # Generate release notes
+          NOTES="## What's Changed"
+          NOTES="$NOTES"$'\n\n'"$COMMITS"
+
+          echo "NOTES<<EOF" >> $GITHUB_OUTPUT
+          echo "$NOTES" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        if: steps.check_bump.outputs.SKIP == 'false'
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v${{ steps.new_version.outputs.NEW_VERSION }}
+          name: Dealr ${{ steps.new_version.outputs.NEW_VERSION }}
+          body: ${{ steps.release_notes.outputs.NOTES }}
+          files: Dealr-${{ steps.new_version.outputs.NEW_VERSION }}.zip
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

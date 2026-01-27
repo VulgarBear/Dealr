@@ -6,8 +6,8 @@ local MAX_EQUIPPED_BAGS = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5 -- includes reagent 
 Dealr = Dealr or {}
 local Dealr = Dealr
 
--- Version
-Dealr.Version = "1.0.0"
+-- Version from TOC file
+Dealr.Version = C_AddOns.GetAddOnMetadata(addonName, "Version") or GetAddOnMetadata(addonName, "Version") or "1.0.1"
 
 -- Initialize saved variables with defaults (will be overridden by SavedVariables system)
 DealrDB = DealrDB or {
