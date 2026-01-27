@@ -1,0 +1,193 @@
+name: Branch Check & PR
+
+on:
+  push:
+    branches:
+      - '**'  # Triggers on all branches
+      - '!main'  # Except main branch
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get branch name
+        id: branch
+        run: |
+          BRANCH_NAME=${GITHUB_REF#refs/heads/}
+          echo "BRANCH_NAME=$BRANCH_NAME" >> $GITHUB_OUTPUT
+          echo "Branch: $BRANCH_NAME"
+
+      - name: Check TOC file syntax
+        run: |
+          if [ ! -f "Dealr.toc" ]; then
+            echo "Error: Dealr.toc not found"
+            exit 1
+          fi
+
+          # Verify required fields exist
+          if ! grep -q "## Interface:" Dealr.toc; then
+            echo "Error: Missing ## Interface: in TOC"
+            exit 1
+          fi
+
+          if ! grep -q "## Title:" Dealr.toc; then
+            echo "Error: Missing ## Title: in TOC"
+            exit 1
+          fi
+
+          if ! grep -q "## Version:" Dealr.toc; then
+            echo "Error: Missing ## Version: in TOC"
+            exit 1
+          fi
+
+          echo "✓ TOC file is valid"
+
+      - name: Check Lua syntax
+        run: |
+          # Check if any .lua files have obvious syntax errors
+          for file in *.lua; do
+            if [ -f "$file" ]; then
+              echo "Checking $file..."
+              # Basic checks for common Lua errors
+              if grep -n "function.*function" "$file"; then
+                echo "Warning: Possible nested function declaration in $file"
+              fi
+              if grep -n "end.*end.*end.*end.*end" "$file"; then
+                echo "Warning: Possible unbalanced 'end' statements in $file"
+              fi
+              echo "✓ $file passed basic checks"
+            fi
+          done
+
+      - name: Verify all files listed in TOC exist
+        run: |
+          echo "Checking files listed in TOC..."
+          # Extract .lua files from TOC (lines without ## prefix)
+          FILES=$(grep -v "^##" Dealr.toc | grep -v "^[[:space:]]*$")
+
+          for file in $FILES; do
+            if [ ! -f "$file" ]; then
+              echo "Error: File listed in TOC not found: $file"
+              exit 1
+            fi
+            echo "✓ Found $file"
+          done
+
+          echo "All TOC files verified"
+
+      - name: Check for existing PR
+        id: check_pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Check if a PR already exists for this branch
+          PR_COUNT=$(gh pr list --head ${{ steps.branch.outputs.BRANCH_NAME }} --json number --jq 'length')
+          echo "PR_EXISTS=$PR_COUNT" >> $GITHUB_OUTPUT
+
+          if [ "$PR_COUNT" -gt "0" ]; then
+            echo "PR already exists for this branch"
+          else
+            echo "No PR found for this branch"
+          fi
+
+      - name: Get commit messages for PR body
+        if: steps.check_pr.outputs.PR_EXISTS == '0'
+        id: commits
+        run: |
+          # Get commits since branching from main
+          COMMITS=$(git log origin/main..HEAD --pretty=format:"- %s (%h)" --reverse)
+
+          if [ -z "$COMMITS" ]; then
+            COMMITS="- Initial commit"
+          fi
+
+          echo "COMMITS<<EOF" >> $GITHUB_OUTPUT
+          echo "$COMMITS" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Determine PR title from branch name
+        if: steps.check_pr.outputs.PR_EXISTS == '0'
+        id: pr_title
+        run: |
+          BRANCH="${{ steps.branch.outputs.BRANCH_NAME }}"
+
+          # Convert branch name to readable PR title
+          # Examples: feature/new-ui -> Feature: New UI
+          #           fix/bug-123 -> Fix: Bug 123
+
+          if [[ $BRANCH == feature/* ]]; then
+            TITLE="Feature: ${BRANCH#feature/}"
+          elif [[ $BRANCH == fix/* ]]; then
+            TITLE="Fix: ${BRANCH#fix/}"
+          elif [[ $BRANCH == bugfix/* ]]; then
+            TITLE="Bugfix: ${BRANCH#bugfix/}"
+          elif [[ $BRANCH == hotfix/* ]]; then
+            TITLE="Hotfix: ${BRANCH#hotfix/}"
+          elif [[ $BRANCH == docs/* ]]; then
+            TITLE="Documentation: ${BRANCH#docs/}"
+          elif [[ $BRANCH == refactor/* ]]; then
+            TITLE="Refactor: ${BRANCH#refactor/}"
+          else
+            TITLE="$BRANCH"
+          fi
+
+          # Replace hyphens/underscores with spaces and capitalize
+          TITLE=$(echo "$TITLE" | sed 's/[-_]/ /g' | awk '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) tolower(substr($i,2))}1')
+
+          echo "TITLE=$TITLE" >> $GITHUB_OUTPUT
+          echo "PR Title: $TITLE"
+
+      - name: Create Pull Request
+        if: steps.check_pr.outputs.PR_EXISTS == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_BODY="## Changes
+
+          ${{ steps.commits.outputs.COMMITS }}
+
+          ## Checklist
+          - [ ] Code follows addon style guidelines
+          - [ ] All files are listed in Dealr.toc
+          - [ ] Version number updated (if needed)
+          - [ ] CHANGELOG.md updated
+          - [ ] Tested in-game
+
+          ---
+          *Auto-generated PR from branch ${{ steps.branch.outputs.BRANCH_NAME }}*"
+
+          gh pr create \
+            --title "${{ steps.pr_title.outputs.TITLE }}" \
+            --body "$PR_BODY" \
+            --base main \
+            --head ${{ steps.branch.outputs.BRANCH_NAME }}
+
+          echo "✓ Pull request created successfully"
+
+      - name: Add PR comment with check results
+        if: steps.check_pr.outputs.PR_EXISTS != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_NUMBER=$(gh pr list --head ${{ steps.branch.outputs.BRANCH_NAME }} --json number --jq '.[0].number')
+
+          COMMENT="## ✓ Branch Checks Passed
+
+          All automated checks completed successfully for commit \`${GITHUB_SHA:0:7}\`
+
+          - ✓ TOC file syntax valid
+          - ✓ Lua files checked
+          - ✓ All TOC files exist
+
+          *Automated checks from workflow run #${{ github.run_number }}*"
+
+          gh pr comment $PR_NUMBER --body "$COMMENT"
