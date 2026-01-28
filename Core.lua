@@ -14,6 +14,8 @@ DealrDB = DealrDB or {
     enabled = true,
     sellGray = true,
     autoSellItems = {}, -- Table of item IDs to auto-sell
+    onceOnlySellItems = {}, -- Table of item IDs to sell once then never again (equipment, recipes, etc)
+    soldOnceItems = {}, -- Track items that have been sold once (itemID = timestamp)
     sessionTotalGold = 0,  -- Cumulative gold earned this session
     lastSessionTime = 0,  -- Server time of last session for detecting new logins
     tsmCheckEnabled = true,  -- Check TSM prices before selling
@@ -38,6 +40,11 @@ local frame = CreateFrame("Frame")
 -- Variables to track sales
 local totalSold = 0
 local totalValue = 0
+local sessionSoldValue = 0  -- Track total value of items sold this session
+local merchantMoneyStart = 0  -- Track money when merchant opens
+local isMerchantOpen = false
+local lastMoney = 0  -- Track last known money for buyback detection
+local soldPricesThisSession = {}  -- Track each individual sale price: { 21000 (copper), 42750, ... }
 
 -- Function to print messages to chat
 function Dealr:Print(msg)
@@ -78,6 +85,26 @@ local function FormatCoins(copper)
     return string.format("%d%s %d%s %d%s", gold, gTag, silver, sTag, copperOnly, cTag)
 end
 
+-- Make FormatCoins accessible as a method
+Dealr.FormatCoins = FormatCoins
+
+-- Check if an item can be worn/equipped by the character
+function Dealr:IsEquippable(itemID)
+    if not itemID then return false end
+    local itemName, _, _, _, _, itemType, itemSubType = C_Item.GetItemInfoInstant(itemID)
+    -- Equipment types: Weapon (2), Armor (4)
+    return itemType == 2 or itemType == 4
+end
+
+-- Check if an item is one-time use (recipe, pattern, bags, gems, etc)
+function Dealr:IsOneTimeUse(itemID)
+    if not itemID then return false end
+    local itemName, _, _, _, _, itemType, itemSubType = C_Item.GetItemInfoInstant(itemID)
+    -- One-time item types:
+    -- 1: Container (Bags), 3: Gem, 7: Tradeskill, 8: Item Enhancement, 9: Recipe, 16: Glyph
+    return itemType == 1 or itemType == 3 or itemType == 7 or itemType == 8 or itemType == 9 or itemType == 16
+end
+
 -- Check whether an item can be sold to vendors
 function Dealr:IsVendorSellable(itemID, bagID, slotID)
     if not itemID then return false, "unknown item" end
@@ -115,6 +142,7 @@ function Dealr:ToggleItemAutoSell(itemID, bagID, slotID)
         DealrDB.autoSellItems = {}
     end
 
+    -- Check if item is already in autoSell list
     if DealrDB.autoSellItems[itemID] then
         DealrDB.autoSellItems[itemID] = nil
         local itemName = C_Item.GetItemNameByID(itemID)
@@ -126,9 +154,21 @@ function Dealr:ToggleItemAutoSell(itemID, bagID, slotID)
             Dealr:PrintWarning("Cannot add to whitelist: " .. name .. " (" .. tostring(reason) .. ")")
             return
         end
-        DealrDB.autoSellItems[itemID] = true
+
         local itemName = C_Item.GetItemNameByID(itemID)
-        Dealr:Print("Added " .. (itemName or "Item") .. " to auto-sell list")
+        DealrDB.autoSellItems[itemID] = true
+
+        -- Clear from soldOnceItems if re-adding (allow selling again)
+        if DealrDB.soldOnceItems and DealrDB.soldOnceItems[itemID] then
+            DealrDB.soldOnceItems[itemID] = nil
+        end
+
+        -- Additional info for equippable/recipe items
+        if Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID) then
+            Dealr:Print("Added " .. (itemName or "Item") .. " to auto-sell list (one-time protection enabled)")
+        else
+            Dealr:Print("Added " .. (itemName or "Item") .. " to auto-sell list")
+        end
     end
 
     -- Indicator visuals removed; tooltip/list reflect state instantly
@@ -136,6 +176,40 @@ function Dealr:ToggleItemAutoSell(itemID, bagID, slotID)
     -- Refresh UI whitelist tab if it exists
     if Dealr.SettingsWindow and Dealr.SettingsWindow.RefreshCurrentCategory then
         Dealr.SettingsWindow:RefreshCurrentCategory()
+    end
+
+    -- Update floating whitelist frame
+    if Dealr.UpdateFloatingWhitelist then
+        Dealr:UpdateFloatingWhitelist()
+    end
+end
+
+-- Function to toggle one-time-sale for equippable/recipe items
+function Dealr:ToggleOneTimeSellItem(itemID, bagID, slotID)
+    if not itemID then return end
+
+    -- Ensure tables exist
+    if not DealrDB.onceOnlySellItems then
+        DealrDB.onceOnlySellItems = {}
+    end
+    if not DealrDB.soldOnceItems then
+        DealrDB.soldOnceItems = {}
+    end
+
+    if DealrDB.onceOnlySellItems[itemID] then
+        DealrDB.onceOnlySellItems[itemID] = nil
+        local itemName = C_Item.GetItemNameByID(itemID)
+        Dealr:Print("Removed " .. (itemName or "Item") .. " from one-time sell list")
+    else
+        local ok, reason = Dealr:IsVendorSellable(itemID, bagID, slotID)
+        if not ok then
+            local name = C_Item.GetItemNameByID(itemID) or ("Item " .. tostring(itemID))
+            Dealr:PrintWarning("Cannot add to one-time list: " .. name .. " (" .. tostring(reason) .. ")")
+            return
+        end
+        DealrDB.onceOnlySellItems[itemID] = true
+        local itemName = C_Item.GetItemNameByID(itemID)
+        Dealr:Print("Marked " .. (itemName or "Item") .. " for one-time sell")
     end
 
     -- Update floating whitelist frame
@@ -167,12 +241,28 @@ end
 -- Function to check if an item should be auto-sold
 function Dealr:ShouldAutoSellItem(itemID, itemQuality)
     if DealrDB.autoSellItems and DealrDB.autoSellItems[itemID] then
+        -- Check if this is a one-time item that's already been sold
+        if (Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)) and DealrDB.soldOnceItems and DealrDB.soldOnceItems[itemID] then
+            return false
+        end
         return true
     end
     if DealrDB.sellGray and itemQuality == 0 then
         return true
     end
     return false
+end
+
+-- Function to check if an item should be sold once
+function Dealr:ShouldSellOnceItem(itemID)
+    if not DealrDB.onceOnlySellItems or not DealrDB.onceOnlySellItems[itemID] then
+        return false
+    end
+    -- Don't sell if already sold once
+    if DealrDB.soldOnceItems and DealrDB.soldOnceItems[itemID] then
+        return false
+    end
+    return true
 end
 
 -- Function to scan all bags and sell marked items
@@ -207,18 +297,38 @@ local function SellMarkedItems()
                 -- Get item quality (0 = Poor/Gray, 1 = Common, 2 = Uncommon, etc.)
                 local itemQuality = C_Item.GetItemQualityByID(itemID)
 
-                -- Get item sell price
-                local sellPrice = select(11, C_Item.GetItemInfo(itemID))
+                -- Get item sell price - try multiple methods for reliability
+                local sellPrice = nil
+                if itemLink then
+                    sellPrice = select(11, GetItemInfo(itemLink))
+                end
+                if not sellPrice then
+                    sellPrice = select(11, C_Item.GetItemInfo(itemID))
+                end
 
                 -- Check if item should be auto-sold
                 if Dealr:ShouldAutoSellItem(itemID, itemQuality) and sellPrice and sellPrice > 0 then
+                    -- Check if this is a one-time item type
+                    local isOneTime = Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)
                     table.insert(itemsToSell, {
                         bag = bag,
                         slot = slot,
                         itemLink = itemLink,
                         itemID = itemID,
                         stackCount = itemInfo.stackCount or 1,
-                        sellPrice = sellPrice
+                        sellPrice = sellPrice,
+                        isOneTime = isOneTime
+                    })
+                elseif Dealr:ShouldSellOnceItem(itemID) and sellPrice and sellPrice > 0 then
+                    -- One-time sell item
+                    table.insert(itemsToSell, {
+                        bag = bag,
+                        slot = slot,
+                        itemLink = itemLink,
+                        itemID = itemID,
+                        stackCount = itemInfo.stackCount or 1,
+                        sellPrice = sellPrice,
+                        isOneTime = true
                     })
                 end
             end
@@ -270,18 +380,45 @@ function Dealr:ProcessItemSales(itemsToSell)
             -- Use the container item (sells when merchant is open)
             C_Container.UseContainerItem(item.bag, item.slot)
 
+            -- Track all possible buyback amounts for this item:
+            -- - Individual item price (for buying back 1 item)
+            -- - Total stack price (for buying back the whole stack)
+            for i = 1, item.stackCount do
+                table.insert(soldPricesThisSession, item.sellPrice)  -- Individual prices
+            end
+            table.insert(soldPricesThisSession, itemValue)  -- Stack total
+
+            sessionSoldValue = sessionSoldValue + itemValue
+
             -- Track totals
             totalSold = totalSold + item.stackCount
             totalValue = totalValue + itemValue
             DealrDB.sessionTotalGold = (DealrDB.sessionTotalGold or 0) + itemValue
+
+            -- Mark one-time items as sold
+            if item.isOneTime then
+                if not DealrDB.soldOnceItems then
+                    DealrDB.soldOnceItems = {}
+                end
+                DealrDB.soldOnceItems[item.itemID] = GetServerTime()
+                -- Remove from whitelist so it doesn't sell again
+                if DealrDB.autoSellItems then
+                    DealrDB.autoSellItems[item.itemID] = nil
+                end
+            end
 
             -- Per-item output
             local countText = item.stackCount > 1 and ("x" .. item.stackCount .. " ") or ""
             Dealr:Print(string.format("%s%s for %s", countText, item.itemLink or "[item]", FormatCoins(itemValue)))
 
             -- Update floating display after each sale
-            if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
-                Dealr.floatingWhitelistFrame:UpdateValue()
+            if Dealr.floatingWhitelistFrame then
+                if Dealr.floatingWhitelistFrame.UpdateValue then
+                    Dealr.floatingWhitelistFrame:UpdateValue()
+                end
+                if Dealr.floatingWhitelistFrame.UpdateIconGrid then
+                    Dealr.floatingWhitelistFrame:UpdateIconGrid()
+                end
             end
         end)
         delay = delay + 0.2
@@ -511,6 +648,12 @@ local function OnEvent(self, event, ...)
             if not DealrDB.autoSellItems then
                 DealrDB.autoSellItems = {}
             end
+            if not DealrDB.onceOnlySellItems then
+                DealrDB.onceOnlySellItems = {}
+            end
+            if not DealrDB.soldOnceItems then
+                DealrDB.soldOnceItems = {}
+            end
             if not DealrDB.sessionTotalGold then
                 DealrDB.sessionTotalGold = 0
             end
@@ -619,14 +762,62 @@ local function OnEvent(self, event, ...)
 
     elseif event == "MERCHANT_SHOW" then
         -- Merchant window opened
+        isMerchantOpen = true
+        merchantMoneyStart = GetMoney()
+        lastMoney = merchantMoneyStart
+        -- Don't reset itemsSoldThisSession here - it persists across merchant sessions for buyback detection
         Dealr:Print("Merchant detected, selling marked items...")
         -- Small delay to ensure merchant data is loaded
         C_Timer.After(0.1, SellMarkedItems)
 
+    elseif event == "PLAYER_MONEY" then
+        -- Real-time buyback detection while merchant is open
+        if isMerchantOpen then
+            local currentMoney = GetMoney()
+            -- Check if money decreased (buyback happened)
+            if currentMoney < lastMoney then
+                local spentAmount = lastMoney - currentMoney
+
+                -- Check if spent amount matches any item we sold this session
+                if sessionSoldValue > 0 then
+                    local matchesItemPrice = false
+                    -- Check if this exact amount was sold in our list
+                    for _, soldPrice in ipairs(soldPricesThisSession) do
+                        if spentAmount == soldPrice then
+                            matchesItemPrice = true
+                            break
+                        end
+                    end
+
+                    -- If amount matches an item we sold, it's a buyback
+                    if matchesItemPrice then
+                        DealrDB.sessionTotalGold = math.max(0, (DealrDB.sessionTotalGold or 0) - spentAmount)
+                        Dealr:Print("Buyback detected, session adjusted: -" .. Dealr.FormatCoins(spentAmount))
+                        -- Update floating display in real-time
+                        if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
+                            Dealr.floatingWhitelistFrame:UpdateValue()
+                        end
+                    end
+                end
+            end
+            lastMoney = currentMoney
+        end
+
     elseif event == "MERCHANT_CLOSED" then
         -- Merchant window closed
+        isMerchantOpen = false
+
+        -- Update floating display
+        if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
+            Dealr.floatingWhitelistFrame:UpdateValue()
+        end
+
         totalSold = 0
         totalValue = 0
+        -- Don't reset sessionSoldValue - keep it for buyback detection across merchant sessions
+        merchantMoneyStart = 0
+        lastMoney = 0
+        -- Don't reset soldPricesThisSession - keep it for buyback detection across merchant sessions
     end
 end
 
@@ -637,6 +828,7 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("MERCHANT_SHOW")
 frame:RegisterEvent("MERCHANT_CLOSED")
+frame:RegisterEvent("PLAYER_MONEY")
 frame:SetScript("OnEvent", OnEvent)
 
 -- Slash command handler
@@ -644,47 +836,15 @@ local function SlashHandler(msg)
     msg = string.lower(msg)
 
     if msg == "" then
-        -- No argument, toggle window
-        if Dealr.SettingsWindow and Dealr.SettingsWindow:IsShown() then
-            Dealr.SettingsWindow:Hide()
-        elseif Dealr.SettingsWindow then
+        -- No argument, open settings window
+        if Dealr.SettingsWindow then
             Dealr.SettingsWindow:Show()
-        end
-    elseif msg == "on" or msg == "enable" then
-        DealrDB.enabled = true
-        Dealr:PrintSetting("Enabled")
-        -- Refresh settings UI if open
-        if Dealr.SettingsWindow and Dealr.SettingsWindow.RefreshCurrentCategory then
-            Dealr.SettingsWindow:RefreshCurrentCategory()
-        end
-    elseif msg == "off" or msg == "disable" then
-        DealrDB.enabled = false
-        Dealr:PrintSetting("Disabled")
-        -- Refresh settings UI if open
-        if Dealr.SettingsWindow and Dealr.SettingsWindow.RefreshCurrentCategory then
-            Dealr.SettingsWindow:RefreshCurrentCategory()
         end
     elseif msg == "status" then
         Dealr:Print("Status: " .. (DealrDB.enabled and "Enabled" or "Disabled"))
         local count = 0
         for _ in pairs(DealrDB.autoSellItems or {}) do count = count + 1 end
         Dealr:Print("Whitelisted items: " .. count)
-    elseif msg == "list" then
-        if not DealrDB.autoSellItems or not next(DealrDB.autoSellItems) then
-            Dealr:Print("Whitelist is empty.")
-            return
-        end
-        Dealr:Print("Whitelisted items:")
-        local shown = 0
-        for itemID in pairs(DealrDB.autoSellItems) do
-            local name = C_Item.GetItemNameByID(itemID) or ("ItemID " .. itemID)
-            Dealr:Print(" - " .. name .. " (" .. itemID .. ")")
-            shown = shown + 1
-            if shown >= 30 then
-                Dealr:Print(" (showing first 30)")
-                break
-            end
-        end
     elseif msg == "debug" then
         Dealr:Print("=== DEBUG INFO ===")
         Dealr:Print("DealrDB type: " .. type(DealrDB))
@@ -700,20 +860,10 @@ local function SlashHandler(msg)
             Dealr:Print("  (No items in whitelist)")
         end
         Dealr:Print("=== END DEBUG ===")
-    elseif msg == "show" then
-        if Dealr.SettingsWindow then
-            Dealr.SettingsWindow:Show()
-        end
-    elseif msg == "hide" then
-        if Dealr.SettingsWindow then
-            Dealr.SettingsWindow:Hide()
-        end
     else
         Dealr:Print("Commands:")
-        Dealr:Print("/dlr - Open settings window")
-        Dealr:Print("/dlr on - Enable auto-selling")
-        Dealr:Print("/dlr off - Disable auto-selling")
-        Dealr:Print("/dlr status - Show current settings")
+        Dealr:Print("/dlr - Open settings menu")
+        Dealr:Print("/dlr status - Show current status")
     end
 end
 

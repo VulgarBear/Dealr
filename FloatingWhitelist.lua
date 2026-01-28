@@ -84,6 +84,42 @@ local function CreateFloatingWhitelistFrame()
     frame.sessionText = frame.header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.sessionText:SetText("Session: --")
 
+    -- Create session reset button
+    frame.sessionResetBtn = CreateFrame("Button", nil, frame.header)
+    frame.sessionResetBtn:SetSize(14, 14)
+
+    -- Create background
+    local bg = frame.sessionResetBtn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.18, 0.18, 0.22, 0.9)
+    frame.sessionResetBtn.bg = bg
+
+    -- Create icon texture (refresh/reset icon)
+    local icon = frame.sessionResetBtn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(12, 12)
+    icon:SetPoint("CENTER")
+    icon:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+    icon:SetVertexColor(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+    frame.sessionResetBtn.icon = icon
+
+    frame.sessionResetBtn:SetScript("OnClick", function()
+        DealrDB.sessionTotalGold = 0
+        frame:UpdateValue()
+        Dealr:Print("Session total reset")
+    end)
+    frame.sessionResetBtn:SetScript("OnEnter", function(self)
+        bg:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+        icon:SetVertexColor(1, 1, 1, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Reset Session Total", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    frame.sessionResetBtn:SetScript("OnLeave", function(self)
+        bg:SetColorTexture(0.18, 0.18, 0.22, 0.9)
+        icon:SetVertexColor(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+        GameTooltip:Hide()
+    end)
+
     -- Function to reposition header text based on available width
     function frame:UpdateHeaderLayout()
         local headerWidth = self.header:GetWidth()
@@ -92,6 +128,7 @@ local function CreateFloatingWhitelistFrame()
 
         self.valueText:SetShown(showValue)
         self.sessionText:SetShown(showSession)
+        self.sessionResetBtn:SetShown(showSession)
 
         if not showValue and not showSession then
             self.header:SetAlpha(0)
@@ -117,7 +154,9 @@ local function CreateFloatingWhitelistFrame()
                 self.valueText:ClearAllPoints()
                 self.valueText:SetPoint("LEFT", self.header, "LEFT", 6, 0)
                 self.sessionText:ClearAllPoints()
-                self.sessionText:SetPoint("RIGHT", self.header, "RIGHT", -6, 0)
+                self.sessionText:SetPoint("RIGHT", self.header, "RIGHT", -20, 0)
+                self.sessionResetBtn:ClearAllPoints()
+                self.sessionResetBtn:SetPoint("RIGHT", self.header, "RIGHT", -4, 0)
 
                 self.scrollFrame:ClearAllPoints()
                 self.scrollFrame:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 0, -2)
@@ -129,6 +168,8 @@ local function CreateFloatingWhitelistFrame()
                 self.valueText:SetPoint("TOPLEFT", self.header, "TOPLEFT", 6, -2)
                 self.sessionText:ClearAllPoints()
                 self.sessionText:SetPoint("TOPLEFT", self.header, "TOPLEFT", 6, -16)
+                self.sessionResetBtn:ClearAllPoints()
+                self.sessionResetBtn:SetPoint("LEFT", self.sessionText, "RIGHT", 4, 0)
 
                 -- Adjust scroll frame position for taller header
                 self.scrollFrame:ClearAllPoints()
@@ -141,6 +182,12 @@ local function CreateFloatingWhitelistFrame()
             local visibleText = showValue and self.valueText or self.sessionText
             visibleText:ClearAllPoints()
             visibleText:SetPoint("LEFT", self.header, "LEFT", 6, 0)
+
+            -- Position reset button if session is showing
+            if showSession then
+                self.sessionResetBtn:ClearAllPoints()
+                self.sessionResetBtn:SetPoint("LEFT", self.sessionText, "RIGHT", 4, 0)
+            end
 
             self.scrollFrame:ClearAllPoints()
             self.scrollFrame:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 0, -2)
@@ -244,7 +291,15 @@ local function CreateFloatingWhitelistFrame()
             for slot = 1, numSlots do
                 local info = C_Container.GetContainerItemInfo(bag, slot)
                 if info and info.itemID then
-                    local sellPrice = select(11, C_Item.GetItemInfo(info.itemID))
+                    -- Get sell price - try multiple methods for reliability
+                    local sellPrice = nil
+                    if info.hyperlink then
+                        sellPrice = select(11, GetItemInfo(info.hyperlink))
+                    end
+                    if not sellPrice then
+                        sellPrice = select(11, C_Item.GetItemInfo(info.itemID))
+                    end
+
                     local itemQuality = C_Item.GetItemQualityByID(info.itemID)
                     local shouldSell = false
 
@@ -304,10 +359,13 @@ local function CreateFloatingWhitelistFrame()
             return
         end
 
-        -- Collect and sort items
+        -- Collect and sort items (excluding one-time items that have already been sold)
         local itemList = {}
         for itemID in pairs(DealrDB.autoSellItems) do
-            table.insert(itemList, itemID)
+            -- Skip items that are one-time type and have already been sold
+            if not ((Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)) and DealrDB.soldOnceItems and DealrDB.soldOnceItems[itemID]) then
+                table.insert(itemList, itemID)
+            end
         end
         table.sort(itemList)
 
@@ -337,10 +395,19 @@ local function CreateFloatingWhitelistFrame()
                 normalTex:SetTexCoord(0, 1, 0, 1)
             end
 
+            -- Tint equippable/recipe items gold (one-time protection)
+            local isOneTime = Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)
+            if isOneTime and normalTex then
+                normalTex:SetVertexColor(1, 0.84, 0, 1)  -- Gold tint
+            end
+
             -- Tooltip on hover
             iconBtn:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetItemByID(itemID)
+                if isOneTime then
+                    GameTooltip:AddLine("One-time sell", 1, 0.84, 0)
+                end
                 GameTooltip:Show()
             end)
 

@@ -2,72 +2,83 @@
 
 All notable changes to Dealr will be documented in this file.
 
-## 2026-01-27
+## Jan 27, 2026 (Latest)
 
 ### Added
-- Toggle options for Value and Session stats display in floating frame
-  - Individually show/hide Value and Session currency counters
-  - Header becomes transparent when both stats are hidden
-- Dynamic header layout that adapts to narrow column widths
-  - Text automatically stacks vertically when space is tight
-  - Prevents text overlap on smaller displays
-- Scrollable display settings panel in Whitelist tab for better layout management
-- TSM-themed scrollbar styling for all scrollable elements
+- Item Protection System
+  - Equipment detection automatically marks weapons and armor as one-time sells
+  - Recipe detection for patterns and formulas
+  - One-time protection for containers, gems, tradeskill items, and item enhancements
+  - Gold tint visual indicator on protected items in the floating display
+  - Items automatically removed from the whitelist after first sale to prevent accidental reselling
+- Buyback Detection System
+  - Real-time detection when you buy back items from vendors
+  - Session total instantly updates when you purchase back sold items
+  - Only tracks items the addon actually sold (won't deduct manual sales)
+  - Works seamlessly across multiple vendor sessions without closing the addon
+- Session Management
+  - Reset Session button added to floating display (refresh icon)
+  - Reset Session button added to settings window header
+  - Both buttons reset session gold total to zero for a fresh start
+
+### Fixed
+- Item pricing now uses the most reliable method for accurate sell prices
+- Buyback detection properly handles multiple items with different prices
+- Session tracking persists correctly across vendor window close and reopen
+
+## Jan 27, 2026
+
+### Added
+- Stats Display Options
+  - Show or hide your total gold value
+  - Show or hide your session earnings
+  - Display adapts to save space when stats are hidden
+- Better Layout for Small Screens
+  - Text automatically rearranges on narrow displays
+  - Prevents text from overlapping
+- Improved Settings Organization
+  - Better organized Whitelist settings panel
+  - Cleaner scrollbar design
 
 ### Changed
-- Floating frame column range expanded from 1-8 to 6-12 for better spacing control
-- Default column setting increased to 6 for improved visibility
-- Unlock Display highlight border styling updated to match project theme
-  - Uses purple accent color (rgb(124, 77, 255))
-  - Increased opacity for better visibility
-  - Now dynamically sizes to reflect current row/column configuration
-- Highlight border now shows correct preview size even with zero items selected
-- Improved whitelist display settings spacing to prevent cutoff
+- Item grid now shows 6-12 columns instead of 1-8 (more control over spacing)
+- Items display larger by default for better visibility
+- Better visual styling for the display frame unlock button
+- Grid layout preview is more accurate
 
-## [1.0.0] - 2026-01-27
+## Jan 27, 2026
 
 ### Added
-- Initial release of Dealr
-- Core auto-sell functionality for whitelisted items
-- Alt+click items in bags to add/remove from whitelist
-- Auto-sell gray (junk) items option
-- Quiet mode to suppress chat messages
-- Modern settings window with tabbed interface (General, Whitelist, About)
-- Floating whitelist display frame showing all marked items
-- Customizable floating frame settings:
-  - Icon size adjustment (16-64px)
-  - Configurable grid layout (columns and rows)
-  - Draggable and lockable positioning
-  - Hide in combat option
-- Alt+click icons in floating frame to remove items
-- TradeSkillMaster integration:
-  - Price checking before vendoring items
-  - Configurable AH value threshold (100%-300%)
-  - Warnings when items are worth more on Auction House
-- Draggable minimap button for quick access
-- Slash commands: `/dealr`, `/dlr`, `/dlr on`, `/dlr off`, `/dlr status`
-- ESC key support to close settings window
-- Custom UI styling with purple accent theme (rgb(124, 77, 255))
-- Per-character saved variables via SavedVariables
-
-### Technical Details
-- Interface version: 120000 (WoW 12.0.0 / Midnight)
-- SavedVariables: DealrDB
-- Files: Core.lua, UI.lua, FloatingWhitelist.lua
-- Custom flat UI components (checkboxes, buttons, sliders, dropdowns)
-- Scrollable item list in whitelist view
-- Real-time settings updates without UI reload
+- **Core Features**
+  - Automatically sell items on your whitelist to any vendor
+  - Alt+click items in your bags to mark them for auto-sell
+  - Sell gray (junk) quality items option
+  - Option to hide chat messages while selling
+- **Settings Window**
+  - Easy-to-use settings with tabs (General, Whitelist, About)
+  - Open with `/dealr` command
+- **Floating Display Window**
+  - See all your marked items at a glance
+  - Alt+click items in the display to remove them
+  - Customize item icon size (small to large)
+  - Arrange items in any grid layout
+  - Move the window around or lock it in place
+  - Auto-hide while in combat (optional)
+- **Price Protection**
+  - Check Auction House prices before selling
+  - Get warnings if items are worth more on the AH
+- **Quick Access**
+  - Minimap button for easy access
+  - Close settings window with ESC key
+- **Other**
+  - Clean purple-themed user interface
+  - Slash commands: `/dealr`, `/dlr`, `/dlr on`, `/dlr off`, `/dlr status`
 
 ---
 
 ## Future Plans
 
 ### Planned Features
-- Item search/filter in whitelist view
-- Sell statistics and earnings tracker
-- Additional TSM integration options
-- Custom item categories/groups
-
----
-
-**Note:** This changelog follows [Keep a Changelog](https://keepachangelog.com/) formatting principles.
+- Search and filter items in your whitelist
+- Earnings statistics and history tracking
+- Custom item groups and categories

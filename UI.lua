@@ -371,6 +371,43 @@ local function CreateSettingsWindow()
     versionText:SetPoint("RIGHT", header, "RIGHT", -28, 0)
     versionText:SetText("|cFF7C4DFFv" .. Dealr.Version .. "|r")
 
+    -- Session reset button (TSM-style)
+    local sessionResetBtn = CreateFrame("Button", nil, window)
+    sessionResetBtn:SetSize(94, 20)
+    sessionResetBtn:SetPoint("RIGHT", versionText, "LEFT", -10, 0)
+
+    -- Background
+    local bg = sessionResetBtn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.18, 0.18, 0.22, 1)
+    sessionResetBtn.bg = bg
+
+    -- Text
+    local btnText = sessionResetBtn:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    btnText:SetPoint("CENTER")
+    btnText:SetTextColor(0.95, 0.95, 0.98, 1)
+    btnText:SetText("Reset Session")
+    sessionResetBtn.text = btnText
+
+    -- Hover effects
+    sessionResetBtn:SetScript("OnEnter", function(self)
+        bg:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+        btnText:SetTextColor(1, 1, 1, 1)
+    end)
+    sessionResetBtn:SetScript("OnLeave", function(self)
+        bg:SetColorTexture(0.18, 0.18, 0.22, 1)
+        btnText:SetTextColor(0.95, 0.95, 0.98, 1)
+    end)
+
+    -- Click action
+    sessionResetBtn:SetScript("OnClick", function()
+        DealrDB.sessionTotalGold = 0
+        if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
+            Dealr.floatingWhitelistFrame:UpdateValue()
+        end
+        Dealr:Print("Session total reset")
+    end)
+
     -- Flat close button (TSM-style) using a font glyph
     local closeBtn = CreateFrame("Button", nil, window)
     closeBtn:SetSize(20, 20)
@@ -864,7 +901,10 @@ local function CreateSettingsWindow()
                 -- Collect items and sort for consistent ordering
                 local itemList = {}
                 for itemID in pairs(DealrDB.autoSellItems) do
-                    table.insert(itemList, itemID)
+                    -- Skip items that are one-time type and have already been sold
+                    if not ((Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)) and DealrDB.soldOnceItems and DealrDB.soldOnceItems[itemID]) then
+                        table.insert(itemList, itemID)
+                    end
                 end
                 table.sort(itemList)
 
@@ -1267,9 +1307,7 @@ local function CreateSettingsWindow()
             yOffset = yOffset - 25
 
             local commands = {
-                "/dealr or /dlr - Open settings window",
-                "/dlr on - Enable auto-selling",
-                "/dlr off - Disable auto-selling",
+                "/dealr or /dlr - Open settings menu",
                 "/dlr status - Show current status"
             }
 
