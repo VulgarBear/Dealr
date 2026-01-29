@@ -1,0 +1,8 @@
+package-as: Dealr
+
+ignore:
+  - .git
+  - .github
+  - .vscode
+  - package.ps1
+  - "*.zip"

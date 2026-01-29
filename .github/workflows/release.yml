@@ -121,29 +121,6 @@ jobs:
           git tag v${{ steps.new_version.outputs.NEW_VERSION }}
           git push origin v${{ steps.new_version.outputs.NEW_VERSION }}
 
-      - name: Create package directory structure
-        if: steps.check_bump.outputs.SKIP == 'false'
-        run: |
-          mkdir -p package/Dealr
-
-      - name: Copy addon files to package
-        if: steps.check_bump.outputs.SKIP == 'false'
-        run: |
-          cp Dealr.toc package/Dealr/
-          cp Core.lua package/Dealr/
-          cp UI.lua package/Dealr/
-          cp FloatingWhitelist.lua package/Dealr/
-          cp logo.tga package/Dealr/
-          cp README.md package/Dealr/
-          cp CHANGELOG.md package/Dealr/
-
-      - name: Create ZIP archive
-        if: steps.check_bump.outputs.SKIP == 'false'
-        run: |
-          cd package
-          zip -r ../Dealr-${{ steps.new_version.outputs.NEW_VERSION }}.zip Dealr/
-          cd ..
-
       - name: Generate release notes from commits
         if: steps.check_bump.outputs.SKIP == 'false'
         id: release_notes
@@ -171,8 +148,16 @@ jobs:
           tag_name: v${{ steps.new_version.outputs.NEW_VERSION }}
           name: Dealr ${{ steps.new_version.outputs.NEW_VERSION }}
           body: ${{ steps.release_notes.outputs.NOTES }}
-          files: Dealr-${{ steps.new_version.outputs.NEW_VERSION }}.zip
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish to CurseForge
+        if: steps.check_bump.outputs.SKIP == 'false'
+        uses: BigWigsMods/packager@v2
+        env:
+          CF_API_KEY: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: "-p curseforge:${{ vars.CURSEFORGE_PROJECT_ID }}"
