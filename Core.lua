@@ -120,23 +120,23 @@ function Dealr:IsOneTimeUse(itemID)
     end
     -- Fallback implementation
     if not itemID then return false end
-    
+
     -- Try GetItemInfo first for more reliable subtype data
     local _, _, _, _, _, itemType, itemSubType = GetItemInfo(itemID)
-    
+
     -- Fallback to GetItemInfoInstant if item isn't cached
     if not itemType then
         _, _, _, _, _, itemType, itemSubType = C_Item.GetItemInfoInstant(itemID)
     end
-    
+
     if not itemType then return false end
-    
+
     -- For Tradeskill items (type 7), treat all as normal items (not one-time)
     -- Actual recipes are type 9, not type 7
     if itemType == 7 then
         return false
     end
-    
+
     -- Container (1), Gem (3), Item Enhancement (8), Recipe (9), Glyph (16)
     return itemType == 1 or itemType == 3 or itemType == 8 or itemType == 9 or itemType == 16
 end

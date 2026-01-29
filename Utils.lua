@@ -64,17 +64,17 @@ end
 -- Check if an item is one-time use (recipe, pattern, bags, gems, etc)
 function Dealr.Utils.IsOneTimeUse(itemID)
     if not itemID then return false end
-    
+
     -- Try GetItemInfo first for more reliable subtype data
     local _, _, _, _, _, itemType, itemSubType = GetItemInfo(itemID)
-    
+
     -- Fallback to GetItemInfoInstant if item isn't cached
     if not itemType then
         _, _, _, _, _, itemType, itemSubType = C_Item.GetItemInfoInstant(itemID)
     end
-    
+
     if not itemType then return false end
-    
+
     -- For Tradeskill items (type 7), exclude reagents (subtype 5 and 8)
     if itemType == 7 then
         -- Subtypes: 1=Parts, 4=Jewelcrafting, 5=Cloth, 6=Leather, 7=Metal & Stone, 8=Cooking, 9=Herb, 10=Elemental, 11=Other, 12=Enchanting, 16=Inscription
@@ -82,7 +82,7 @@ function Dealr.Utils.IsOneTimeUse(itemID)
         -- For safety, treat all tradeskill items as non-one-time unless they're clearly recipes
         return false  -- Treat all tradeskill items as normal (not one-time)
     end
-    
+
     -- Recipe (9) is the actual recipe item type, not tradeskill
     -- Container (1), Gem (3), Item Enhancement (8), Recipe (9), Glyph (16)
     return itemType == 1 or itemType == 3 or itemType == 8 or itemType == 9 or itemType == 16
