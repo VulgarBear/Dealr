@@ -2,12 +2,28 @@
 local addonName = "Dealr"
 local Dealr = Dealr or {}
 
--- Theme accent (match UI)
+-- Theme accent (match UI) - define directly since Utils may not be loaded yet
 local ACCENT_R, ACCENT_G, ACCENT_B = 0.486, 0.302, 1.0
-
 local MAX_EQUIPPED_BAGS = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5
 
-local function FormatCoins(copper)
+-- Utility references (will be set after Utils loads)
+local FormatCoins
+local Utils
+local UIUtils
+
+-- Initialize utility references
+local function InitUtilities()
+    if not Utils and Dealr.Utils then
+        Utils = Dealr.Utils
+        FormatCoins = Utils.FormatCoins
+    end
+    if not UIUtils and Dealr.UIUtils then
+        UIUtils = Dealr.UIUtils
+    end
+end
+
+-- Fallback FormatCoins function in case Utils isn't loaded yet
+local function FormatCoinsLocal(copper)
     local gold = math.floor(copper / 10000)
     local silver = math.floor((copper % 10000) / 100)
     local copperOnly = copper % 100
@@ -24,8 +40,19 @@ local function FormatCoins(copper)
     end
 end
 
+-- Safe FormatCoins that uses Utils version if available
+local function SafeFormatCoins(copper)
+    InitUtilities()
+    if FormatCoins then
+        return FormatCoins(copper)
+    end
+    return FormatCoinsLocal(copper)
+end
+
 -- Create the floating frame
 local function CreateFloatingWhitelistFrame()
+    InitUtilities()  -- Ensure utilities are loaded
+
     if not DealrDB or not DealrDB.floatingWhitelist then
         return nil
     end
@@ -206,30 +233,25 @@ local function CreateFloatingWhitelistFrame()
     -- Style the scrollbar with TSM theme
     local scrollBar = frame.scrollFrame.ScrollBar
     if scrollBar then
-        -- Completely hide and disable arrow buttons
-        if scrollBar.ScrollUpButton then
-            scrollBar.ScrollUpButton:SetAlpha(0)
-            scrollBar.ScrollUpButton:SetSize(1, 1)
-        end
-        if scrollBar.ScrollDownButton then
-            scrollBar.ScrollDownButton:SetAlpha(0)
-            scrollBar.ScrollDownButton:SetSize(1, 1)
-        end
-
-        -- Hide all default scrollbar textures including thumb
-        for _, region in pairs({scrollBar:GetRegions()}) do
-            if region:GetObjectType() == "Texture" then
-                region:SetTexture(nil)
-                region:Hide()
+        InitUtilities()
+        if UIUtils and UIUtils.StyleScrollBar then
+            UIUtils.StyleScrollBar(scrollBar)
+        else
+            -- Fallback scrollbar styling
+            if scrollBar.ScrollUpButton then
+                scrollBar.ScrollUpButton:SetAlpha(0)
             end
-        end
-
-        -- Hide thumb completely
-        local thumb = scrollBar.ThumbTexture
-        if thumb then
-            thumb:SetTexture(nil)
-            thumb:SetAlpha(0)
-            thumb:Hide()
+            if scrollBar.ScrollDownButton then
+                scrollBar.ScrollDownButton:SetAlpha(0)
+            end
+            local track = scrollBar:CreateTexture(nil, "BACKGROUND")
+            track:SetPoint("TOPLEFT", scrollBar, "TOPLEFT", 4, -16)
+            track:SetPoint("BOTTOMRIGHT", scrollBar, "BOTTOMRIGHT", -4, 16)
+            track:SetColorTexture(0.12, 0.12, 0.15, 1)
+            local thumb = scrollBar.ThumbTexture
+            if thumb then
+                thumb:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+            end
         end
     end
 
@@ -281,17 +303,31 @@ local function CreateFloatingWhitelistFrame()
     frame.content:SetHeight(1)
     frame.scrollFrame:SetScrollChild(frame.content)
 
+    -- Simplified using Utils.CalculateBagValue with fallback
     local function ComputeWhitelistValue()
         if (not DealrDB.autoSellItems or not next(DealrDB.autoSellItems)) and not DealrDB.sellGray then
             return 0
         end
+
+        InitUtilities()
+
+        -- Use utility if available, otherwise fallback to manual calculation
+        if Utils and Utils.CalculateBagValue then
+            return Utils.CalculateBagValue(function(itemID, itemInfo, bag, slot)
+                local itemQuality = C_Item.GetItemQualityByID(itemID)
+                local shouldSell, _ = Utils.ShouldSellItem(itemID, itemQuality)
+                return shouldSell
+            end)
+        end
+
+        -- Fallback: manual calculation
         local total = 0
         for bag = 0, MAX_EQUIPPED_BAGS do
             local numSlots = C_Container.GetContainerNumSlots(bag)
             for slot = 1, numSlots do
                 local info = C_Container.GetContainerItemInfo(bag, slot)
                 if info and info.itemID then
-                    -- Get sell price - try multiple methods for reliability
+                    -- Get sell price
                     local sellPrice = nil
                     if info.hyperlink then
                         sellPrice = select(11, GetItemInfo(info.hyperlink))
@@ -326,11 +362,17 @@ local function CreateFloatingWhitelistFrame()
     function frame:UpdateValue()
         local value = ComputeWhitelistValue()
         if self.valueText then
-            self.valueText:SetText("Value: " .. FormatCoins(value))
+            self.valueText:SetText("Value: " .. SafeFormatCoins(value))
         end
-        local sessionTotal = Dealr:GetSessionTotal()
+        -- Safe access to GetSessionTotal in case Core.lua hasn't loaded yet
+        local sessionTotal = 0
+        if Dealr and Dealr.GetSessionTotal then
+            sessionTotal = Dealr:GetSessionTotal()
+        elseif DealrDB and DealrDB.sessionTotalGold then
+            sessionTotal = DealrDB.sessionTotalGold
+        end
         if self.sessionText then
-            self.sessionText:SetText("Session: " .. FormatCoins(sessionTotal))
+            self.sessionText:SetText("Session: " .. SafeFormatCoins(sessionTotal))
         end
     end
 

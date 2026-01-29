@@ -6,6 +6,8 @@
 ## IconTexture: Interface\AddOns\Dealr\logo.tga
 ## SavedVariables: DealrDB
 
+Utils.lua
+UIUtils.lua
 Core.lua
 UI.lua
 FloatingWhitelist.lua

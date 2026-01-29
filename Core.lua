@@ -1,10 +1,13 @@
 -- Core.lua - Main addon functionality
 local addonName = "Dealr"
-local MAX_EQUIPPED_BAGS = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5 -- includes reagent bag slot
 
 -- Create global namespace for the addon
 Dealr = Dealr or {}
 local Dealr = Dealr
+
+-- Import utilities (safe access)
+local Utils = Dealr.Utils or {}
+local MAX_EQUIPPED_BAGS = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5
 
 -- Version from TOC file
 Dealr.Version = C_AddOns.GetAddOnMetadata(addonName, "Version") or GetAddOnMetadata(addonName, "Version") or "1.0.1"
@@ -73,63 +76,90 @@ function Dealr:GetSessionTotal()
     return DealrDB.sessionTotalGold or 0
 end
 
--- Helper to format copper into readable gold/silver/copper string
-local function FormatCoins(copper)
-    local gold = math.floor(copper / 10000)
-    local silver = math.floor((copper % 10000) / 100)
-    local copperOnly = copper % 100
-    -- Color the denomination letters (gold and copper) for readability
-    local gTag = "|cFFFFD700g|r"   -- gold color
-    local sTag = "s"               -- leave silver uncolored
-    local cTag = "|cFFB87333c|r"   -- copper color
-    return string.format("%d%s %d%s %d%s", gold, gTag, silver, sTag, copperOnly, cTag)
+-- Use FormatCoins from Utils with fallback
+local function FormatCoins(amount)
+    if Utils and Utils.FormatCoins then
+        return Utils.FormatCoins(amount)
+    else
+        -- Fallback: basic coin formatting
+        if not amount or amount == 0 then return "0c" end
+
+        local gold = math.floor(amount / 10000)
+        local silver = math.floor((amount % 10000) / 100)
+        local copper = amount % 100
+
+        local result = ""
+        if gold > 0 then
+            result = result .. gold .. "g"
+        end
+        if silver > 0 then
+            result = result .. (gold > 0 and " " or "") .. silver .. "s"
+        end
+        if copper > 0 or result == "" then
+            result = result .. ((gold > 0 or silver > 0) and " " or "") .. copper .. "c"
+        end
+
+        return result
+    end
 end
 
--- Make FormatCoins accessible as a method
-Dealr.FormatCoins = FormatCoins
-
--- Check if an item can be worn/equipped by the character
+-- Use item utility functions from Utils (with fallbacks)
 function Dealr:IsEquippable(itemID)
+    if Utils and Utils.IsEquippable then
+        return Utils.IsEquippable(itemID)
+    end
+    -- Fallback implementation
     if not itemID then return false end
-    local itemName, _, _, _, _, itemType, itemSubType = C_Item.GetItemInfoInstant(itemID)
-    -- Equipment types: Weapon (2), Armor (4)
+    local _, _, _, _, _, itemType = C_Item.GetItemInfoInstant(itemID)
     return itemType == 2 or itemType == 4
 end
 
--- Check if an item is one-time use (recipe, pattern, bags, gems, etc)
 function Dealr:IsOneTimeUse(itemID)
+    if Utils and Utils.IsOneTimeUse then
+        return Utils.IsOneTimeUse(itemID)
+    end
+    -- Fallback implementation
     if not itemID then return false end
-    local itemName, _, _, _, _, itemType, itemSubType = C_Item.GetItemInfoInstant(itemID)
-    -- One-time item types:
-    -- 1: Container (Bags), 3: Gem, 7: Tradeskill, 8: Item Enhancement, 9: Recipe, 16: Glyph
-    return itemType == 1 or itemType == 3 or itemType == 7 or itemType == 8 or itemType == 9 or itemType == 16
+    
+    -- Try GetItemInfo first for more reliable subtype data
+    local _, _, _, _, _, itemType, itemSubType = GetItemInfo(itemID)
+    
+    -- Fallback to GetItemInfoInstant if item isn't cached
+    if not itemType then
+        _, _, _, _, _, itemType, itemSubType = C_Item.GetItemInfoInstant(itemID)
+    end
+    
+    if not itemType then return false end
+    
+    -- For Tradeskill items (type 7), treat all as normal items (not one-time)
+    -- Actual recipes are type 9, not type 7
+    if itemType == 7 then
+        return false
+    end
+    
+    -- Container (1), Gem (3), Item Enhancement (8), Recipe (9), Glyph (16)
+    return itemType == 1 or itemType == 3 or itemType == 8 or itemType == 9 or itemType == 16
 end
 
--- Check whether an item can be sold to vendors
 function Dealr:IsVendorSellable(itemID, bagID, slotID)
+    if Utils and Utils.IsVendorSellable then
+        return Utils.IsVendorSellable(itemID, bagID, slotID)
+    end
+    -- Fallback implementation
     if not itemID then return false, "unknown item" end
 
-    -- Prefer container info when available (definitive hasNoValue)
     if bagID and slotID then
         local info = C_Container.GetContainerItemInfo(bagID, slotID)
-        if info then
-            if info.hasNoValue then
-                return false, "no vendor value"
-            end
-        end
-    end
-
-    -- Fallback to item sell price by ID
-    local sellPrice = select(11, C_Item.GetItemInfo(itemID))
-    if sellPrice ~= nil then
-        if sellPrice > 0 then
-            return true
-        else
+        if info and info.hasNoValue then
             return false, "no vendor value"
         end
     end
 
-    -- If data not yet available, allow for now (auto-sell path still checks price)
+    local sellPrice = select(11, C_Item.GetItemInfo(itemID))
+    if sellPrice then
+        return sellPrice > 0, sellPrice == 0 and "no vendor value" or nil
+    end
+
     return true
 end
 
@@ -218,39 +248,53 @@ function Dealr:ToggleOneTimeSellItem(itemID, bagID, slotID)
     end
 end
 
--- Check if TradeSkillMaster is available
+-- Use TSM functions from Utils
 local function IsTSMAvailable()
-    return TSM_API ~= nil
+    if Utils and Utils.IsTSMAvailable then
+        return Utils.IsTSMAvailable()
+    else
+        -- Fallback: check if TSM is loaded
+        return TSM_API ~= nil
+    end
 end
 
--- Get TSM market value for an item (returns value in copper, or nil if not available)
 local function GetTSMMarketValue(itemString)
-    if not IsTSMAvailable() then return nil end
-
-    -- Try different TSM pricing sources
-    local sources = {"DBMarket", "DBMinBuyout", "DBHistorical", "DBRecent"}
-    for _, source in ipairs(sources) do
-        local value = TSM_API.GetCustomPriceValue(source, itemString)
-        if value and value > 0 then
-            return value
+    if Utils and Utils.GetTSMMarketValue then
+        return Utils.GetTSMMarketValue(itemString)
+    else
+        -- Fallback: try to get TSM value directly
+        if TSM_API and TSM_API.GetCustomPriceValue then
+            return TSM_API.GetCustomPriceValue("dbmarket", itemString)
         end
+        return nil
     end
-    return nil
 end
 
--- Function to check if an item should be auto-sold
+-- Function to check if an item should be auto-sold (delegates to Utils)
 function Dealr:ShouldAutoSellItem(itemID, itemQuality)
-    if DealrDB.autoSellItems and DealrDB.autoSellItems[itemID] then
-        -- Check if this is a one-time item that's already been sold
-        if (Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)) and DealrDB.soldOnceItems and DealrDB.soldOnceItems[itemID] then
-            return false
+    if Utils and Utils.ShouldSellItem then
+        local shouldSell, reason = Utils.ShouldSellItem(itemID, itemQuality)
+        return shouldSell
+    else
+        -- Fallback: manual implementation
+        -- Check if item is in the auto-sell list
+        if DealrDB.autoSellItems and DealrDB.autoSellItems[itemID] then
+            -- Check if we're protecting one-time use items
+            if DealrDB.protectOneTimeUse then
+                if Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID) then
+                    return false
+                end
+            end
+            return true
         end
-        return true
+
+        -- Check if gray quality and sell gray enabled
+        if DealrDB.sellGray and itemQuality == 0 then
+            return true
+        end
+
+        return false
     end
-    if DealrDB.sellGray and itemQuality == 0 then
-        return true
-    end
-    return false
 end
 
 -- Function to check if an item should be sold once
@@ -282,54 +326,83 @@ local function SellMarkedItems()
 
     local itemsToSell = {}
 
-    -- Loop through all equipped bags (backpack + bag slots + reagent)
-    for bag = 0, MAX_EQUIPPED_BAGS do
-        local numSlots = C_Container.GetContainerNumSlots(bag)
+    -- Use utility function to scan bags if available, otherwise use fallback
+    if Utils and Utils.ScanBags and Utils.ShouldSellItem and Utils.GetItemSellPrice then
+        -- Use utility function to scan bags
+        local filterFunc = function(itemID, itemInfo, bag, slot)
+            local itemQuality = C_Item.GetItemQualityByID(itemID)
+            local shouldSell, reason = Utils.ShouldSellItem(itemID, itemQuality)
 
-        -- Loop through each slot in the bag
-        for slot = 1, numSlots do
-            local itemInfo = C_Container.GetContainerItemInfo(bag, slot)
+            if shouldSell then
+                -- Get item sell price using utility
+                local sellPrice = Utils.GetItemSellPrice(itemID, itemInfo.hyperlink)
+                return sellPrice and sellPrice > 0
+            end
 
-            if itemInfo then
-                local itemLink = itemInfo.hyperlink
-                local itemID = itemInfo.itemID
+            return false
+        end
 
-                -- Get item quality (0 = Poor/Gray, 1 = Common, 2 = Uncommon, etc.)
-                local itemQuality = C_Item.GetItemQualityByID(itemID)
+        local bagItems = Utils.ScanBags(filterFunc)
 
-                -- Get item sell price - try multiple methods for reliability
-                local sellPrice = nil
-                if itemLink then
-                    sellPrice = select(11, GetItemInfo(itemLink))
-                end
-                if not sellPrice then
-                    sellPrice = select(11, C_Item.GetItemInfo(itemID))
-                end
+        -- Convert to itemsToSell format
+        for _, item in ipairs(bagItems) do
+            local sellPrice = Utils.GetItemSellPrice(item.itemID, item.itemLink)
+            local isOneTime = Dealr:IsEquippable(item.itemID) or Dealr:IsOneTimeUse(item.itemID)
 
-                -- Check if item should be auto-sold
-                if Dealr:ShouldAutoSellItem(itemID, itemQuality) and sellPrice and sellPrice > 0 then
-                    -- Check if this is a one-time item type
-                    local isOneTime = Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)
-                    table.insert(itemsToSell, {
-                        bag = bag,
-                        slot = slot,
-                        itemLink = itemLink,
-                        itemID = itemID,
-                        stackCount = itemInfo.stackCount or 1,
-                        sellPrice = sellPrice,
-                        isOneTime = isOneTime
-                    })
-                elseif Dealr:ShouldSellOnceItem(itemID) and sellPrice and sellPrice > 0 then
-                    -- One-time sell item
-                    table.insert(itemsToSell, {
-                        bag = bag,
-                        slot = slot,
-                        itemLink = itemLink,
-                        itemID = itemID,
-                        stackCount = itemInfo.stackCount or 1,
-                        sellPrice = sellPrice,
-                        isOneTime = true
-                    })
+            table.insert(itemsToSell, {
+                bag = item.bag,
+                slot = item.slot,
+                itemLink = item.itemLink,
+                itemID = item.itemID,
+                stackCount = item.stackCount,
+                sellPrice = sellPrice,
+                isOneTime = isOneTime
+            })
+        end
+    else
+        -- Fallback: manual bag scanning
+        for bag = 0, MAX_EQUIPPED_BAGS do
+            local numSlots = C_Container.GetContainerNumSlots(bag)
+            for slot = 1, numSlots do
+                local itemInfo = C_Container.GetContainerItemInfo(bag, slot)
+
+                if itemInfo then
+                    local itemLink = itemInfo.hyperlink
+                    local itemID = itemInfo.itemID
+                    local itemQuality = C_Item.GetItemQualityByID(itemID)
+
+                    -- Get item sell price
+                    local sellPrice = nil
+                    if itemLink then
+                        sellPrice = select(11, GetItemInfo(itemLink))
+                    end
+                    if not sellPrice then
+                        sellPrice = select(11, C_Item.GetItemInfo(itemID))
+                    end
+
+                    -- Check if item should be auto-sold
+                    if Dealr:ShouldAutoSellItem(itemID, itemQuality) and sellPrice and sellPrice > 0 then
+                        local isOneTime = Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)
+                        table.insert(itemsToSell, {
+                            bag = bag,
+                            slot = slot,
+                            itemLink = itemLink,
+                            itemID = itemID,
+                            stackCount = itemInfo.stackCount or 1,
+                            sellPrice = sellPrice,
+                            isOneTime = isOneTime
+                        })
+                    elseif Dealr:ShouldSellOnceItem(itemID) and sellPrice and sellPrice > 0 then
+                        table.insert(itemsToSell, {
+                            bag = bag,
+                            slot = slot,
+                            itemLink = itemLink,
+                            itemID = itemID,
+                            stackCount = itemInfo.stackCount or 1,
+                            sellPrice = sellPrice,
+                            isOneTime = true
+                        })
+                    end
                 end
             end
         end
@@ -636,13 +709,17 @@ function Dealr:ShowTSMConfirmDialog(allItems, highValueItems)
     dialog:Show()
 end
 
--- Event handler function
-local function OnEvent(self, event, ...)
-    if event == "ADDON_LOADED" then
-        local loadedAddon = ...
-        if loadedAddon == addonName then
-            -- Ensure saved variables tables exist
-            if DealrDB.enabled == nil then
+-- ============================================================================
+-- EVENT HANDLER DISPATCHER
+-- ============================================================================
+
+-- Event handler functions organized by event type
+local eventHandlers = {}
+
+eventHandlers.ADDON_LOADED = function(self, loadedAddon)
+    if loadedAddon ~= addonName then return end
+    -- Ensure saved variables tables exist
+    if DealrDB.enabled == nil then
                 DealrDB.enabled = true
             end
             if not DealrDB.autoSellItems then
@@ -731,93 +808,103 @@ local function OnEvent(self, event, ...)
             end
 
             Dealr:Print("Loaded! Type /dealr to open settings")
+end
+
+eventHandlers.PLAYER_LOGIN = function(self)
+    -- Reset session total if more than 5 minutes since last session (actual logout)
+    local currentTime = GetServerTime()
+    local timeDiff = currentTime - (DealrDB.lastSessionTime or 0)
+
+    if timeDiff > 300 then  -- 300 seconds = 5 minutes
+        DealrDB.sessionTotalGold = 0
+        if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
+            Dealr.floatingWhitelistFrame:UpdateValue()
+        end
+    end
+
+    -- Update session time
+    DealrDB.lastSessionTime = currentTime
+
+    -- Create minimap button
+    if Dealr.CreateMinimapButton then
+        Dealr.minimapButton = Dealr:CreateMinimapButton()
+    end
+end
+
+eventHandlers.PLAYER_ENTERING_WORLD = function(self)
+    -- Nothing needed here for now
+end
+
+eventHandlers.PLAYER_LOGOUT = function(self)
+    -- Update last session time on logout
+    DealrDB.lastSessionTime = GetServerTime()
+end
+
+eventHandlers.MERCHANT_SHOW = function(self)
+    -- Merchant window opened
+    isMerchantOpen = true
+    merchantMoneyStart = GetMoney()
+    lastMoney = merchantMoneyStart
+    Dealr:Print("Merchant detected, selling marked items...")
+    C_Timer.After(0.1, SellMarkedItems)
+end
+
+eventHandlers.PLAYER_MONEY = function(self)
+    -- Real-time buyback detection while merchant is open
+    if not isMerchantOpen then return end
+
+    local currentMoney = GetMoney()
+    if currentMoney >= lastMoney then
+        lastMoney = currentMoney
+        return
+    end
+
+    local spentAmount = lastMoney - currentMoney
+
+    -- Check if spent amount matches any item we sold this session
+    if sessionSoldValue > 0 then
+        local matchesItemPrice = false
+        for _, soldPrice in ipairs(soldPricesThisSession) do
+            if spentAmount == soldPrice then
+                matchesItemPrice = true
+                break
+            end
         end
 
-    elseif event == "PLAYER_LOGIN" then
-        -- Reset session total if more than 5 minutes since last session (actual logout)
-        local currentTime = GetServerTime()
-        local timeDiff = currentTime - (DealrDB.lastSessionTime or 0)
-
-        if timeDiff > 300 then  -- 300 seconds = 5 minutes
-            DealrDB.sessionTotalGold = 0
+        -- If amount matches an item we sold, it's a buyback
+        if matchesItemPrice then
+            DealrDB.sessionTotalGold = math.max(0, (DealrDB.sessionTotalGold or 0) - spentAmount)
+            Dealr:Print("Buyback detected, session adjusted: -" .. FormatCoins(spentAmount))
             if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
                 Dealr.floatingWhitelistFrame:UpdateValue()
             end
         end
+    end
 
-        -- Update session time
-        DealrDB.lastSessionTime = currentTime
+    lastMoney = currentMoney
+end
 
-        -- Create minimap button
-        if Dealr.CreateMinimapButton then
-            Dealr.minimapButton = Dealr:CreateMinimapButton()
-        end
+eventHandlers.MERCHANT_CLOSED = function(self)
+    -- Merchant window closed
+    isMerchantOpen = false
 
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        -- Nothing needed here for now
+    -- Update floating display
+    if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
+        Dealr.floatingWhitelistFrame:UpdateValue()
+    end
 
-    elseif event == "PLAYER_LOGOUT" then
-        -- Update last session time on logout
-        DealrDB.lastSessionTime = GetServerTime()
+    totalSold = 0
+    totalValue = 0
+    merchantMoneyStart = 0
+    lastMoney = 0
+end
 
-    elseif event == "MERCHANT_SHOW" then
-        -- Merchant window opened
-        isMerchantOpen = true
-        merchantMoneyStart = GetMoney()
-        lastMoney = merchantMoneyStart
-        -- Don't reset itemsSoldThisSession here - it persists across merchant sessions for buyback detection
-        Dealr:Print("Merchant detected, selling marked items...")
-        -- Small delay to ensure merchant data is loaded
-        C_Timer.After(0.1, SellMarkedItems)
-
-    elseif event == "PLAYER_MONEY" then
-        -- Real-time buyback detection while merchant is open
-        if isMerchantOpen then
-            local currentMoney = GetMoney()
-            -- Check if money decreased (buyback happened)
-            if currentMoney < lastMoney then
-                local spentAmount = lastMoney - currentMoney
-
-                -- Check if spent amount matches any item we sold this session
-                if sessionSoldValue > 0 then
-                    local matchesItemPrice = false
-                    -- Check if this exact amount was sold in our list
-                    for _, soldPrice in ipairs(soldPricesThisSession) do
-                        if spentAmount == soldPrice then
-                            matchesItemPrice = true
-                            break
-                        end
-                    end
-
-                    -- If amount matches an item we sold, it's a buyback
-                    if matchesItemPrice then
-                        DealrDB.sessionTotalGold = math.max(0, (DealrDB.sessionTotalGold or 0) - spentAmount)
-                        Dealr:Print("Buyback detected, session adjusted: -" .. Dealr.FormatCoins(spentAmount))
-                        -- Update floating display in real-time
-                        if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
-                            Dealr.floatingWhitelistFrame:UpdateValue()
-                        end
-                    end
-                end
-            end
-            lastMoney = currentMoney
-        end
-
-    elseif event == "MERCHANT_CLOSED" then
-        -- Merchant window closed
-        isMerchantOpen = false
-
-        -- Update floating display
-        if Dealr.floatingWhitelistFrame and Dealr.floatingWhitelistFrame.UpdateValue then
-            Dealr.floatingWhitelistFrame:UpdateValue()
-        end
-
-        totalSold = 0
-        totalValue = 0
-        -- Don't reset sessionSoldValue - keep it for buyback detection across merchant sessions
-        merchantMoneyStart = 0
-        lastMoney = 0
-        -- Don't reset soldPricesThisSession - keep it for buyback detection across merchant sessions
+-- Main event dispatcher
+-- Main event dispatcher
+local function OnEvent(self, event, ...)
+    local handler = eventHandlers[event]
+    if handler then
+        handler(self, ...)
     end
 end
 
@@ -884,7 +971,13 @@ local function DealrTooltipAddLine(tooltip, data)
         end
     end
     if itemID and DealrDB.autoSellItems and DealrDB.autoSellItems[itemID] then
-        tooltip:AddLine("Dealr: auto-sell marked", 1, 0.82, 0)
+        -- Check if this is a one-time protection item
+        local isOneTime = Dealr:IsEquippable(itemID) or Dealr:IsOneTimeUse(itemID)
+        if isOneTime then
+            tooltip:AddLine("Dealr: auto-sell marked (one-time protection enabled)", 1, 0.82, 0)
+        else
+            tooltip:AddLine("Dealr: auto-sell marked", 1, 0.82, 0)
+        end
         tooltip:Show()
     end
 end

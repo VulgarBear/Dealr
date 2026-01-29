@@ -1,13 +1,27 @@
 -- UI.lua - User interface for Dealr
 local Dealr = Dealr or {}
 
--- Theme colors
-local ACCENT_R, ACCENT_G, ACCENT_B = 0.486, 0.302, 1.0  -- rgb(124, 77, 255)
+-- Theme colors (define directly for backward compatibility)
+local ACCENT_R, ACCENT_G, ACCENT_B = 0.486, 0.302, 1.0
 local CHECK_BG = {0.12, 0.12, 0.15, 1}
 local CHECK_BG_HOVER = {0.16, 0.16, 0.2, 1}
 local BUTTON_BG = {0.18, 0.18, 0.22, 1}
 local BUTTON_BG_HOVER = {ACCENT_R, ACCENT_G, ACCENT_B, 1}
 local BUTTON_TEXT = {0.95, 0.95, 0.98, 1}
+
+-- Utility references (will be set when available, but keep local implementations for compatibility)
+local UIUtils
+local Utils
+
+-- Initialize utility references when needed
+local function InitUtilities()
+    if not Utils and Dealr.Utils then
+        Utils = Dealr.Utils
+    end
+    if not UIUtils and Dealr.UIUtils then
+        UIUtils = Dealr.UIUtils
+    end
+end
 
 -- Minimal flat checkbox skin
 local function StyleCheckButton(btn)

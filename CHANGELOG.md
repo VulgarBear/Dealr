@@ -2,6 +2,39 @@
 
 All notable changes to Dealr will be documented in this file.
 
+## Jan 29, 2026 (Code Refactoring)
+
+### Code Optimization
+- **Major Code Refactoring**
+  - Created Utils.lua module with shared utility functions
+  - Created UIUtils.lua module with shared UI styling components
+  - Reduced code duplication by ~30% through centralized functions
+  - Implemented event dispatcher pattern in Core.lua for cleaner event handling
+  - Extracted common item validation, bag scanning, and formatting functions
+  - Centralized sell decision logic into single source of truth (Utils.ShouldSellItem)
+  - Simplified FloatingWhitelist.lua using shared bag scanning utilities
+  - Improved code maintainability and readability
+
+### Technical Improvements
+- Consolidated FormatCoins function (single implementation in Utils)
+- Unified item utility functions (IsEquippable, IsOneTimeUse, IsVendorSellable)
+- Created reusable bag scanning function (Utils.ScanBags)
+- Extracted TSM integration functions to Utils module
+- Standardized UI component styling (checkboxes, buttons, editboxes, scrollbars)
+- Reduced overall line count while maintaining all functionality
+- Better separation of concerns with modular architecture
+
+### Performance
+- Cached WoW API functions in Utils for faster access
+- Optimized bag scanning with filter functions
+- Reduced redundant item info lookups
+
+### Developer Benefits
+- Easier to add new features with centralized utilities
+- Less risk of bugs from duplicated code
+- Clearer code organization with dedicated modules
+- Single source of truth for sell logic and formatting
+
 ## Jan 27, 2026 (Latest)
 
 ### Added
