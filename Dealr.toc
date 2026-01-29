@@ -2,7 +2,7 @@
 ## Title: Dealr
 ## Notes: Select and auto sell selected items and junk.
 ## Author: VulgarBear @ Shiverhoof-Dalaran
-## Version: 1.1.3
+## Version: 1.2.0
 ## IconTexture: Interface\AddOns\Dealr\logo.tga
 ## SavedVariables: DealrDB
 
